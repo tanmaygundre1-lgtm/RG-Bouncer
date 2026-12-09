@@ -1,2 +1,2 @@
 import { defineConfig } from 'vitest/config';
-export default defineConfig({ test: { setupFiles:['./test/setup.js'], testTimeout:30000, hookTimeout:30000, fileParallelism:false } });
+export default defineConfig({ test: { globalSetup:['./test/global-setup.js'], setupFiles:['./test/setup.js'], testTimeout:30000, hookTimeout:30000, fileParallelism:false } });

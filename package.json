@@ -10,5 +10,5 @@
     "seed": "npm run seed -w server",
     "admin:reset": "npm run admin:reset -w server"
   },
-  "devDependencies": {"concurrently":"^9.1.2"}
+  "devDependencies": {"concurrently":"^9.1.2","ajv":"^6.15.0","chai":"^5.3.3","vite":"^6.4.6","mongodb":"^6.20.0","caniuse-lite":"^1.0.30001832","@noble/hashes":"^1.8.0"}
 }

@@ -6,11 +6,11 @@ Phase 1 stores data in MongoDB through Mongoose. Every collection uses Mongoose 
 
 | Collection | Purpose and key fields |
 | --- | --- |
-| `adminusers` | Name, unique normalized email, bcrypt password hash, active state, last login. Password hashes are excluded from ordinary reads. |
+| `adminusers` | Name, unique normalized email, bcrypt password hash, active state, last login, and hidden tracked session IDs for immediate revocation. Password hashes and session IDs are excluded from ordinary reads. |
 | `homecontents` | Singleton keyed by `home`; homepage publishing fields and SEO. |
 | `pages` | Nine fixed unique slugs, publishing fields, and top-level SEO. |
 | `services` | Unique slug, order, publishing data; seed contains the six PRD services. |
-| `events` | Unique slug, category reference, order, publishing data. |
+| `events` | Unique slug, order and publishing data. Category and service references are inside draft/published event content. |
 | `eventcategories` | Unique slug, name, order. |
 | `trainingmodules` | Unique slug, order, publishing data. |
 | `staffprofiles` | Unique slug, order, publishing data. |
@@ -19,11 +19,11 @@ Phase 1 stores data in MongoDB through Mongoose. Every collection uses Mongoose 
 | `leads` | Unique lead number, captured service snapshot, status, source/channel enums, assignment and private notes. |
 | `sitesettings` | Singleton business/contact details, media references, hours, areas, links and default SEO. |
 | `auditlogs` | Admin, action, target, changed field names, safe metadata and time. Auth entries include the request IP, never credentials. |
-| `counters` | Atomic sequence document used to allocate `RG-0101`, `RG-0102`, etc. |
+| `counters` | Atomic sequence document used to allocate `RG-0101`, `RG-0102`, etc.; also holds a short-lived lock to serialize concurrent admin deactivation checks. |
 
 Unique indexes protect admin email, slugs, media public IDs, settings/home singleton keys, and lead numbers. Supporting indexes cover publication/list ordering, event date/category, lead status/assignee, and audit lookups. Lead numbers use `findOneAndUpdate` with `$inc` and `upsert` against a single counter document; allocation is safe under concurrent requests. Call `nextLeadNumber()` before creating each lead.
 
-`Event` gallery content is stored in its complete draft/published content object, with each gallery entry shaped as `{ mediaId, caption, order, showOnHome }`. This keeps all editable event details inside the versioned content fields, while the category reference remains top-level per PRD 17.13.
+`Event` gallery content is stored in its complete draft/published content object, with each gallery entry shaped as `{ mediaId, caption, order, showOnHome }`. Event `categoryId`, related `serviceIds`, featured state, and item SEO also live in the versioned content object. The home `Page` record holds its SEO only; homepage copy lives in `homeContent`.
 
 ## Seed behavior
 

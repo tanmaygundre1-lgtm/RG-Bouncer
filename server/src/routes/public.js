@@ -1,0 +1,15 @@
+import { Router } from 'express';
+import { homepageData,publicPage,publicServices,publicEvents,publicTraining,publicTeam,publicFaqs,publicSettings } from '../services/mediaReferences.js';
+import { asyncRoute } from '../utils/httpError.js';
+const router=Router();
+router.get('/homepage',asyncRoute(async(_req,res)=>res.json(await homepageData())));
+router.get('/pages/:slug',asyncRoute(async(req,res)=>{const page=await publicPage(req.params.slug);if(!page)return res.status(404).json({error:'Page not found'});res.json(page);}));
+router.get('/settings',asyncRoute(async(_req,res)=>{const data=await publicSettings();if(!data)return res.status(404).json({error:'Settings not found'});res.json(data);}));
+router.get('/services',asyncRoute(async(_req,res)=>res.json(await publicServices())));
+router.get('/services/:slug',asyncRoute(async(req,res)=>{const data=await publicServices(req.params.slug);if(!data)return res.status(404).json({error:'Service not found'});res.json(data);}));
+router.get('/events',asyncRoute(async(_req,res)=>res.json(await publicEvents())));
+router.get('/events/:slug',asyncRoute(async(req,res)=>{const data=await publicEvents(req.params.slug);if(!data)return res.status(404).json({error:'Event not found'});res.json(data);}));
+router.get('/training',asyncRoute(async(_req,res)=>res.json(await publicTraining())));
+router.get('/team',asyncRoute(async(_req,res)=>res.json(await publicTeam())));
+router.get('/faqs',asyncRoute(async(_req,res)=>res.json(await publicFaqs())));
+export default router;

@@ -10,5 +10,10 @@ await mongoose.connect(env.MONGODB_URI);
 try {
   const passwordHash=await bcrypt.hash(password,12);
   await AdminUser.updateOne({email:emailArg.toLowerCase()},{ $set:{name:nameArg,active:true,passwordHash},$setOnInsert:{email:emailArg.toLowerCase()}},{upsert:true});
+  const admin=await AdminUser.findOne({email:emailArg.toLowerCase()}).select('+sessionIds');
+  const sessionIds=new Set(admin.sessionIds||[]);const sessionCollection=mongoose.connection.db.collection('sessions');
+  for(const row of await sessionCollection.find({}).project({_id:1,session:1}).toArray()){let data=row.session;try{if(typeof data==='string')data=JSON.parse(data);}catch{continue;}if(String(data?.adminId||'')===String(admin._id))sessionIds.add(String(row._id));}
+  if(sessionIds.size)await sessionCollection.deleteMany({_id:{$in:[...sessionIds]}});
+  await AdminUser.updateOne({_id:admin._id},{$set:{sessionIds:[]}});
   console.log(`Admin ${emailArg.toLowerCase()} created or reactivated with a reset password.`);
 } finally { await mongoose.disconnect(); }

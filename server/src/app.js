@@ -5,15 +5,27 @@ import cors from 'cors';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAuthRouter } from './routes/auth.js';
+import publicRouter from './routes/public.js';
+import adminContentRouter from './routes/admin-content.js';
+import adminMediaRouter from './routes/admin-media.js';
+import adminSystemRouter from './routes/admin-system.js';
+import { requireAdmin,requireCsrfForMutation } from './middleware/auth.js';
 import { loadEnv } from './config/env.js';
+import { HttpError } from './utils/httpError.js';
 
-export function createApp({ env=loadEnv(), store, authOptions } = {}) {
+export function createApp({ env=loadEnv(), store, authOptions, mediaProvider } = {}) {
   const app=express(); app.set('trust proxy',env.NODE_ENV==='production'?1:false);
+  app.locals.env=env;if(mediaProvider)app.locals.mediaProvider=mediaProvider;
   app.use(cors({origin:new URL(env.PUBLIC_SITE_URL).origin,credentials:true})); app.use(express.json({limit:'32kb'}));
   app.use(session({name:'rg.sid',secret:env.SESSION_SECRET,resave:false,saveUninitialized:false,rolling:true,store:store||MongoStore.create({mongoUrl:env.MONGODB_URI, collectionName:'sessions',ttl:Math.floor(env.SESSION_MAX_AGE_MS/1000)}),cookie:{httpOnly:true,sameSite:'lax',secure:env.NODE_ENV==='production',maxAge:env.SESSION_MAX_AGE_MS}}));
   app.get('/api/v1/health',(_req,res)=>res.json({status:'ok'}));
+  app.use('/api/v1/public',publicRouter);
   app.use('/api/v1/admin/auth',createAuthRouter({ ...authOptions, publicSiteUrl:env.PUBLIC_SITE_URL }));
+  app.use('/api/v1/admin',requireAdmin,requireCsrfForMutation);
+  app.use('/api/v1/admin',adminSystemRouter);
+  app.use('/api/v1/admin/media',adminMediaRouter);
+  app.use('/api/v1/admin',adminContentRouter);
   if(env.NODE_ENV==='production') app.use(express.static(resolve(dirname(fileURLToPath(import.meta.url)),'../../client/dist')));
-  app.use((err,_req,res,_next)=>{ if(env.NODE_ENV!=='production') console.error(err); res.status(500).json({error:'Internal server error'}); });
+  app.use((err,_req,res,_next)=>{const status=err instanceof HttpError?err.status:err?.name==='ZodError'?400:err?.code===11000?409:err?.name==='ValidationError'||err?.name==='CastError'?400:Number.isInteger(err?.status)?err.status:500;if(env.NODE_ENV!=='production'&&status>=500)console.error(err);const body={error:status===500?'Internal server error':err.message};if(err.details)body.details=err.details;if(err.issues)body.details=err.issues.map(issue=>({field:issue.path.join('.'),message:issue.message}));res.status(status).json(body); });
   return app;
 }
