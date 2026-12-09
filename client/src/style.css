@@ -2,4 +2,4 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root{font-family:Manrope,system-ui,sans-serif;color:#1C1718;background:#F7F4F2}body{margin:0}main{max-width:72rem;margin:10vh auto;padding:2rem}h1{color:#2A0D11}
+:root{font-family:Manrope,system-ui,sans-serif;color:#1C1718;background:#F7F4F2}body{margin:0}main{max-width:none;margin:0;padding:0}h1{color:#2A0D11}

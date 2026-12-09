@@ -3,6 +3,7 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../src/app.js';
 import { AdminUser,AuditLog,Event,EventCategory,Faq,HomeContent,MediaAsset,Page,Service,SiteSettings } from '../src/models/index.js';
+import { homeContent } from '../src/services/seedData.js';
 
 const env={NODE_ENV:'test',SESSION_SECRET:'test-secret-that-is-long-enough-for-validation',SESSION_MAX_AGE_MS:3600000,MONGODB_URI:process.env.MONGODB_URI,PUBLIC_SITE_URL:'http://localhost:5173'};
 const origin={Origin:env.PUBLIC_SITE_URL};
@@ -62,6 +63,16 @@ describe('Phase 2 protected APIs',()=>{
     await send(actor,'put','/api/v1/admin/pages/about',{draft:{heading:'About',paragraph:'New text.'}}).expect(200);
     const published=await send(actor,'post','/api/v1/admin/pages/about/publish').expect(200);expect(published.body.status).toBe('Published');expect(published.body.seo.title).toBe('Live SEO title');
     await send(actor,'put','/api/v1/admin/homepage',{draft:{hero:{headline:'New'}} ,status:'Archived'}).expect(400);
+    await HomeContent.create({key:'home',status:'Published',draft:null,published:homeContent.published});
+    const homepageDraft=structuredClone(homeContent.published);homepageDraft.hero.headline='Updated homepage';
+    const savedHomepage=await send(actor,'put','/api/v1/admin/homepage',{draft:homepageDraft}).expect(200);
+    expect(savedHomepage.body.key).toBe('home');expect(savedHomepage.body.draft.hero.headline).toBe('Updated homepage');
+    const homepage=await send(actor,'post','/api/v1/admin/homepage/publish').expect(200);
+    expect(homepage.body.key).toBe('home');expect(homepage.body.published.hero.headline).toBe('Updated homepage');expect(homepage.body.draft).toBeNull();
+    const discardedDraft=structuredClone(homeContent.published);discardedDraft.hero.headline='Discard this edit';
+    await send(actor,'put','/api/v1/admin/homepage',{draft:discardedDraft}).expect(200);
+    const discardedHomepage=await send(actor,'post','/api/v1/admin/homepage/discard').expect(200);
+    expect(discardedHomepage.body.key).toBe('home');expect(discardedHomepage.body.draft).toBeNull();
     await send(actor,'post','/api/v1/admin/homepage').expect(405);await send(actor,'delete','/api/v1/admin/homepage').expect(405);
     await request(app).get('/api/v1/public/pages/about').expect(200).expect(r=>expect(r.body.content.paragraph).toBe('New text.'));
   });

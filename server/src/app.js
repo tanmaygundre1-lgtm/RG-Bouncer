@@ -12,6 +12,7 @@ import adminSystemRouter from './routes/admin-system.js';
 import { requireAdmin,requireCsrfForMutation } from './middleware/auth.js';
 import { loadEnv } from './config/env.js';
 import { HttpError } from './utils/httpError.js';
+import { publicRobots, servePublicDocument, sitemapXml } from './services/publicSeo.js';
 
 export function createApp({ env=loadEnv(), store, authOptions, mediaProvider } = {}) {
   const app=express(); app.set('trust proxy',env.NODE_ENV==='production'?1:false);
@@ -25,7 +26,13 @@ export function createApp({ env=loadEnv(), store, authOptions, mediaProvider } =
   app.use('/api/v1/admin',adminSystemRouter);
   app.use('/api/v1/admin/media',adminMediaRouter);
   app.use('/api/v1/admin',adminContentRouter);
-  if(env.NODE_ENV==='production') app.use(express.static(resolve(dirname(fileURLToPath(import.meta.url)),'../../client/dist')));
+  if(env.NODE_ENV==='production') {
+    const clientDist=resolve(dirname(fileURLToPath(import.meta.url)),'../../client/dist');
+    app.get('/sitemap.xml',async(_req,res,next)=>{try{res.type('application/xml').send(await sitemapXml(env.PUBLIC_SITE_URL));}catch(error){next(error);}});
+    app.get('/robots.txt',async(_req,res,next)=>{try{res.type('text/plain').send(await publicRobots(env.PUBLIC_SITE_URL));}catch(error){next(error);}});
+    app.use(express.static(clientDist,{index:false}));
+    app.get('*',async(req,res,next)=>{try{const {readFile}=await import('node:fs/promises');await servePublicDocument(req,res,{siteUrl:env.PUBLIC_SITE_URL,html:await readFile(resolve(clientDist,'index.html'),'utf8')});}catch(error){next(error);}});
+  }
   app.use((err,_req,res,_next)=>{const status=err instanceof HttpError?err.status:err?.name==='ZodError'?400:err?.code===11000?409:err?.name==='ValidationError'||err?.name==='CastError'?400:Number.isInteger(err?.status)?err.status:500;if(env.NODE_ENV!=='production'&&status>=500)console.error(err);const body={error:status===500?'Internal server error':err.message};if(err.details)body.details=err.details;if(err.issues)body.details=err.issues.map(issue=>({field:issue.path.join('.'),message:issue.message}));res.status(status).json(body); });
   return app;
 }

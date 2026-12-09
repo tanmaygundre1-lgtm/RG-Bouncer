@@ -75,9 +75,28 @@ function validateFixedPublish(kind,content){
 }
 function getFixedConfig(kind){const config=fixedContent[kind];if(!config)throw new HttpError(404,'Content type not found');return config;}
 async function findFixed(kind,id){const config=getFixedConfig(kind);const doc=kind==='homepage'?await config.model.findOne(config.key):await config.model.findOne({slug:id});if(!doc)throw new HttpError(404,'Content item not found');return {config,doc};}
+async function updateFixedFields(kind,config,doc,fields){
+  if(kind==='homepage'){
+    const updated=await config.model.findOneAndUpdate(config.key,{$set:fields},{new:true,runValidators:true});
+    if(!updated)throw new HttpError(404,'Content item not found');
+    return updated;
+  }
+  for(const [field,value] of Object.entries(fields)){doc[field]=value;doc.markModified(field);}
+  await doc.save();
+  return doc;
+}
 export async function listFixed(kind){const config=getFixedConfig(kind);const items=kind==='homepage'?await config.model.find(config.key):await config.model.find().sort({order:1,createdAt:1});return items.map(serializeContent);}
 export async function getFixed(kind,id){const {doc}=await findFixed(kind,id);return serializeContent(doc);}
-export async function saveFixedDraft(kind,id,{draft},req){const {config,doc}=await findFixed(kind,id);if(kind==='pages'&&!fixedPageContentSlugs.has(id))throw new HttpError(403,'This fixed page content is maintained in its own settings');if(!draft||typeof draft!=='object'||Array.isArray(draft))throw new HttpError(400,'A complete draft object is required');doc.draft=draft;doc.markModified('draft');await doc.save();await recordAudit({adminId:req.admin._id,action:'draft_saved',targetType:config.target,targetId:doc.id,changedFields:['draft']});return serializeContent(doc);}
-export async function publishFixed(kind,id,req){const {config,doc}=await findFixed(kind,id);if(kind==='pages'&&!fixedPageContentSlugs.has(id))throw new HttpError(403,'This fixed page content is maintained in its own settings');if(doc.draft!==null){const content=contentFor(doc,'draft');validateFixedPublish(kind,content);doc.published=content;doc.markModified('published');doc.draft=null;doc.markModified('draft');}else if(!doc.published)throw new HttpError(422,'There is no draft or published content to publish');doc.status='Published';doc.firstPublishedAt ||= new Date();await doc.save();await recordAudit({adminId:req.admin._id,action:'content_published',targetType:config.target,targetId:doc.id,changedFields:['published','draft']});return serializeContent(doc);}
-export async function discardFixed(kind,id,req){const {config,doc}=await findFixed(kind,id);if(kind==='pages'&&!fixedPageContentSlugs.has(id))throw new HttpError(403,'This fixed page content is maintained in its own settings');doc.draft=null;doc.markModified('draft');await doc.save();await recordAudit({adminId:req.admin._id,action:'draft_discarded',targetType:config.target,targetId:doc.id,changedFields:['draft']});return serializeContent(doc);}
+export async function saveFixedDraft(kind,id,{draft},req){const {config,doc}=await findFixed(kind,id);if(kind==='pages'&&!fixedPageContentSlugs.has(id))throw new HttpError(403,'This fixed page content is maintained in its own settings');if(!draft||typeof draft!=='object'||Array.isArray(draft))throw new HttpError(400,'A complete content object is required');const updated=await updateFixedFields(kind,config,doc,{draft});await recordAudit({adminId:req.admin._id,action:'draft_saved',targetType:config.target,targetId:updated.id,changedFields:['draft']});return serializeContent(updated);}
+export async function publishFixed(kind,id,req){
+  const {config,doc}=await findFixed(kind,id);
+  if(kind==='pages'&&!fixedPageContentSlugs.has(id))throw new HttpError(403,'This fixed page content is maintained in its own settings');
+  const fields={status:'Published',firstPublishedAt:doc.firstPublishedAt||new Date()};
+  if(doc.draft!==null){const content=contentFor(doc,'draft');validateFixedPublish(kind,content);fields.published=content;fields.draft=null;}
+  else if(!doc.published)throw new HttpError(422,'There is no draft or published content to publish');
+  const publishedDoc=await updateFixedFields(kind,config,doc,fields);
+  await recordAudit({adminId:req.admin._id,action:'content_published',targetType:config.target,targetId:publishedDoc.id,changedFields:['published','draft']});
+  return serializeContent(publishedDoc);
+}
+export async function discardFixed(kind,id,req){const {config,doc}=await findFixed(kind,id);if(kind==='pages'&&!fixedPageContentSlugs.has(id))throw new HttpError(403,'This fixed page content is maintained in its own settings');const updated=await updateFixedFields(kind,config,doc,{draft:null});await recordAudit({adminId:req.admin._id,action:'draft_discarded',targetType:config.target,targetId:updated.id,changedFields:['draft']});return serializeContent(updated);}
 export async function previewFixed(kind,id){const {doc}=await findFixed(kind,id);return {id:doc.id,slug:doc.slug||'home',status:doc.status,content:contentFor(doc,'draft')??contentFor(doc,'published'),isDraft:doc.draft!==null,seo:doc.seo};}

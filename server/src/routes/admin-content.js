@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { asyncRoute,HttpError } from '../utils/httpError.js';
-import { archive,createContent,deleteContent,discard,getContent,getFixed,listContent,listFixed,preview,previewFixed,publish,publishFixed,reorder,saveDraft,saveFixedDraft,serializeContent } from '../services/publishing.js';
+import { archive,createContent,deleteContent,discard,discardFixed,getContent,getFixed,listContent,listFixed,preview,previewFixed,publish,publishFixed,reorder,saveDraft,saveFixedDraft,serializeContent } from '../services/publishing.js';
 import { Event,EventCategory } from '../models/index.js';
 import { recordAudit } from '../services/audit.js';
 
