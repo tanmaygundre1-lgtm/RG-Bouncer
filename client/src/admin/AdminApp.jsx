@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleHelp, ClipboardList, FileText, Gauge, Image, LayoutDashboard, LogOut, Menu, Plus, Save, Search, Settings, Shield, Trash2, Upload, Users, X } from 'lucide-react';
 import { api, setCsrfToken } from './api.js';
+import Enquiries from './Enquiries.jsx';
 import { editorContent, moveItem, setAtPath, slugFrom } from './utils.js';
 import './admin.css';
 
 const navItems = [
-  ['Dashboard', '/admin/dashboard', Gauge], ['Homepage', '/admin/homepage', LayoutDashboard], ['Pages', '/admin/pages', FileText],
+  ['Dashboard', '/admin/dashboard', Gauge], ['Enquiries', '/admin/enquiries', ClipboardList], ['Homepage', '/admin/homepage', LayoutDashboard], ['Pages', '/admin/pages', FileText],
   ['Services', '/admin/services', Shield], ['Events', '/admin/events', ClipboardList], ['Training', '/admin/training', BookOpen],
   ['Team', '/admin/team', Users], ['Media library', '/admin/media', Image], ['FAQs', '/admin/faqs', CircleHelp],
   ['Contact & settings', '/admin/settings', Settings], ['SEO', '/admin/seo', Search], ['Admin accounts', '/admin/users', Users], ['Activity logs', '/admin/activity-logs', Activity],
@@ -72,6 +73,7 @@ function Shell({ admin, onLogout }) {
     <div className="workspace"><header className="topbar"><button className="icon-button menu-toggle" aria-label="Open menu" onClick={() => setNavOpen(!navOpen)}><Menu /></button><div><span className="top-crumb">Admin /</span> <strong>{title}</strong></div><span className="top-user">{admin.name}</span></header>
       <main className="screen"><Routes>
         <Route path="" element={<Dashboard />} /><Route path="dashboard" element={<Dashboard />} />
+        <Route path="enquiries" element={<Enquiries />} />
         <Route path="homepage" element={<FixedEditor kind="homepage" />} />
         <Route path="pages" element={<PagesScreen />} /><Route path="pages/:slug" element={<FixedEditor kind="pages" />} />
         <Route path="services" element={<ContentManager type="services" />} /><Route path="services/:id" element={<ContentManager type="services" />} />

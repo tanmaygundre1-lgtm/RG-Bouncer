@@ -1,8 +1,3 @@
-import dns from 'node:dns';
-
-// In the seed script's main block, before mongoose.connect:
-dns.setServers(['8.8.8.8', '8.8.4.4']);
-
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';

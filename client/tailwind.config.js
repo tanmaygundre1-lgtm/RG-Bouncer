@@ -1,1 +1,1 @@
-export default { content: ['./index.html', './src/**/*.{js,jsx}'], theme: { extend: { colors: { wine:'#2A0D11', crimson:'#D62839', offwhite:'#F7F4F2', charcoal:'#1C1718' }, fontFamily: { sans:['Manrope','sans-serif'] } } }, plugins: [] };
+export default { content: ['./index.html', './src/**/*.{js,jsx}'], theme: { extend: { colors: { wine:'#2A0D11', crimson:'#D62839', offwhite:'#F7F4F2', charcoal:'#1C1718' }, fontFamily: { sans:['Manrope','sans-serif'] }, fontWeight: { normal:'400', semibold:'600', bold:'700', extrabold:'800' } } }, plugins: [] };

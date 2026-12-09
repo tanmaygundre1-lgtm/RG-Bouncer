@@ -82,7 +82,24 @@ Cloudinary uses its signed REST API. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDIN
 
 Audit records store admin ID, action, target type/ID, changed field names and time. They do not record content values, enquiry details, private notes, or query/search text.
 
-Phase 2 does not implement public lead submission, admin enquiry management/export, email alerts, CMS UI, or page-title injection; those remain in later phases.
+## Lead submission and enquiry management
+
+- `POST /public/leads` accepts `{ name, phone, serviceId, location, details?, source, channel, website? }`. It requires an allowed `Origin`, a published service ID, valid field lengths and a mobile/international phone format. `website` is the honeypot: a filled value receives the ordinary success response without creating a lead or sending mail. JSON request bodies are capped at 32 KiB.
+- Successful submissions snapshot the published service name and ID, allocate a sequential `RG-0101` style lead number, and return `{ message, leadNumber }`. `source` is `home_form`, `quote_page`, or `contact_page`; `channel` is `form` or `whatsapp`.
+- Per-IP limits use separate 15-minute windows: five form submissions and 15 WhatsApp submissions. A form limit returns 429; the UI directs the visitor to phone or WhatsApp. The WhatsApp click opens the encoded message first and submits with `keepalive`; persistence failures are silent in the browser.
+- When `siteSettings.enquiryAlertEmail` is configured, SMTP sends an alert asynchronously for either channel. Delivery failures are logged without lead details and do not affect the saved lead or response.
+- All `/admin/leads` routes require an active session; mutations also require CSRF. `GET /admin/leads` supports `page`, `limit`, `search`, `status`, `channel`, `source`, `assignedTo`, `from` and `to`. Search covers lead number, customer name, phone, service snapshot and location.
+- `GET /admin/leads/:id` returns the full submission and private notes. `PATCH /admin/leads/:id` accepts `status` and/or `assignedTo` (an active admin ID or null). `POST /admin/leads/:id/notes` accepts `{ text }` and records the current admin and time.
+- `GET /admin/leads/export` applies the same filters and downloads CSV. Cells that could be interpreted as spreadsheet formulas are prefixed safely. The export audit entry contains only the number of exported records; enquiry audits contain field names and lead number, never customer data, note text, or search text.
+- The dashboard includes total, new, follow-up and latest enquiry information.
+
+## Page metadata, sitemap and security headers
+
+Production Express serves `client/dist/index.html` through the document route (static middleware has `index:false`, so `/` receives metadata injection too). The document route returns 404 with the React not-found shell for unknown, draft and archived public URLs. Authenticated admin previews of existing draft service/event slugs retain the preview flow.
+
+Metadata precedence is item SEO, then the fixed section page SEO for service/event details, then site defaults. HTML attributes and JSON-LD are escaped. Responses include title, description, canonical, Open Graph, Twitter card and robots tags, WebPage/BreadcrumbList JSON-LD, stored LocalBusiness data, and Service JSON-LD on published service details. `/sitemap.xml` includes published, indexable fixed pages, services and events. `/robots.txt` disallows `/admin` and `/api` and links to the sitemap.
+
+Helmet sets standard security headers and a CSP limited to same-origin application assets, Cloudinary media/API, Google Fonts and Google Maps frames. Production 500 responses are generic; stack traces are written only in non-production mode.
 
 ## Local commands
 

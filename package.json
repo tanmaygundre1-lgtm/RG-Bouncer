@@ -8,7 +8,9 @@
     "test": "npm run test -w server && npm run test -w client",
     "lint": "npm run lint -w server && npm run lint -w client",
     "seed": "npm run seed -w server",
+    "prelaunch": "npm run prelaunch -w server",
     "admin:reset": "npm run admin:reset -w server"
   },
-  "devDependencies": {"concurrently":"^9.1.2","ajv":"^6.15.0","chai":"^5.3.3","vite":"^6.4.6","mongodb":"^6.20.0","caniuse-lite":"^1.0.30001832","@noble/hashes":"^1.8.0"}
+  "devDependencies": {"concurrently":"^9.1.2","ajv":"^6.15.0","chai":"^5.3.3","vite":"^6.4.6","mongodb":"^6.22.0","caniuse-lite":"^1.0.30001832","@noble/hashes":"^1.8.0"},
+  "overrides": {"mongodb":"$mongodb"}
 }
