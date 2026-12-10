@@ -9,12 +9,12 @@ Phase 1 stores data in MongoDB through Mongoose. Every collection uses Mongoose 
 | `adminusers` | Name, unique normalized email, bcrypt password hash, active state, last login, and hidden tracked session IDs for immediate revocation. Password hashes and session IDs are excluded from ordinary reads. |
 | `homecontents` | Singleton keyed by `home`; homepage publishing fields and SEO. |
 | `pages` | Nine fixed unique slugs, publishing fields, and top-level SEO. |
-| `services` | Unique slug, order, publishing data; seed contains the six PRD services. |
+| `services` | Unique slug, order, publishing data; seed contains seven services. Service content has `cardStyle` (`icon` or `photo`), nullable `iconMediaId`, and the existing `coverImage` media reference. |
 | `events` | Unique slug, order and publishing data. Category and service references are inside draft/published event content. |
 | `eventcategories` | Unique slug, name, order. |
 | `trainingmodules` | Unique slug, order, publishing data. |
 | `staffprofiles` | Unique slug, order, publishing data. |
-| `mediaassets` | Cloud URL/public ID, name, folder, caption, alt text, image MIME type, byte size. |
+| `mediaassets` | Cloud URL/public ID, name, folder, caption, alt text, MIME type, byte size, Cloudinary resource type, and any raw glTF sidecar public IDs. Supports approved images, MP4 video, GLB and glTF. |
 | `faqs` | Unique slug, order and publishing data; four initial draft questions have empty answers. |
 | `leads` | Unique lead number, captured service snapshot, status, source/channel enums, assignment and private notes. |
 | `sitesettings` | Singleton business/contact details, media references, hours, areas, links and default SEO. |
@@ -25,6 +25,10 @@ Unique indexes protect admin email, slugs, media public IDs, settings/home singl
 
 `Event` gallery content is stored in its complete draft/published content object, with each gallery entry shaped as `{ mediaId, caption, order, showOnHome }`. Event `categoryId`, related `serviceIds`, featured state, and item SEO also live in the versioned content object. The home `Page` record holds its SEO only; homepage copy lives in `homeContent`.
 
+Service card options are stored inside both the complete draft and published content objects. `iconMediaId` is a MediaAsset reference, and the existing `coverImage` remains the service photo reference. A `photo` card style requires a cover image at publish time; `icon` cards can use the fixed Lucide fallback. `npm run migrate:service-cards` idempotently backfills existing service content with the icon default and inserts the seventh service only when its slug is absent. `npm run migrate:home-photo-style` adds the `framed` default to existing homepage hero content without overwriting edited styles.
+
+Homepage content keeps hero 3D models (`modelMediaId`), expanded-state background imagery (`backgroundMediaId`), the fallback image (`photo`), model transform controls (`modelSettings`), and the About-to-services media section inside versioned `draft` / `published` objects. Homepage editors fill missing defaults when loading older records; those fields are persisted only when an admin saves and publishes a draft. A glTF asset's external local buffers and textures are rewritten to Cloudinary raw URLs and their provider IDs are stored on the parent MediaAsset for deletion.
+
 ## Seed behavior
 
-`npm run seed` inserts the first-admin account from environment variables and the fixed starter content using `$setOnInsert`. It will not replace an existing record or overwrite changes. It inserts nine fixed pages, homepage content, six Published services, five event categories, four Draft FAQs and site settings. It intentionally adds no events, staff profiles or training modules. The initial WhatsApp number is the first supplied phone number and requires client confirmation.
+`npm run seed` inserts the first-admin account from environment variables and the fixed starter content using `$setOnInsert`. It will not replace an existing record or overwrite changes. It inserts nine fixed pages, homepage content, seven Published services, five event categories, four Draft FAQs and site settings. It intentionally adds no events, staff profiles or training modules. The initial WhatsApp number is the first supplied phone number and requires client confirmation.

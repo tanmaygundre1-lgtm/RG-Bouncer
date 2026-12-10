@@ -7,7 +7,7 @@ import { homeContent } from '../src/services/seedData.js';
 
 const env={NODE_ENV:'test',SESSION_SECRET:'test-secret-that-is-long-enough-for-validation',SESSION_MAX_AGE_MS:3600000,MONGODB_URI:process.env.MONGODB_URI,PUBLIC_SITE_URL:'http://localhost:5173'};
 const origin={Origin:env.PUBLIC_SITE_URL};
-const provider={upload:vi.fn(async({mime,buffer,folder})=>({url:'https://cdn.example.test/uploaded',publicId:'rg-test/uploaded',size:buffer.length,type:mime,folder})),destroy:vi.fn(async()=> 'ok')};
+const provider={upload:vi.fn(async({mime,buffer,folder,filename,resourceType})=>({url:`https://cdn.example.test/${folder}/${filename}`,publicId:resourceType==='raw'?`${folder}/${filename}`:`rg-test/${filename}`,size:buffer.length,type:mime,folder})),destroy:vi.fn(async()=> 'ok')};
 const app=createApp({env,mediaProvider:provider});
 const png=Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
 async function createAdmin(email='admin@example.com') {return AdminUser.create({name:'Admin',email,passwordHash:await bcrypt.hash('correct-horse-battery',4),active:true});}
@@ -135,7 +135,33 @@ describe('Phase 2 protected APIs',()=>{
     expect(provider.upload).not.toHaveBeenCalled();
     const uploaded=await actor.agent.post('/api/v1/admin/media').set('x-csrf-token',actor.csrf).field('folder','Events/2026').attach('file',png,{filename:'../../unsafe.png',contentType:'image/png'}).expect(201);
     expect(uploaded.body.name).toMatch(/^image-[\da-f-]+\.png$/i);expect(uploaded.body.folder).toBe('events/2026');expect(provider.upload.mock.calls[0][0].filename).toMatch(/^image-[\da-f-]+\.png$/i);
-    await actor.agent.post('/api/v1/admin/media').set('x-csrf-token',actor.csrf).attach('file',Buffer.alloc(5*1024*1024+1,0),{filename:'large.png',contentType:'image/png'}).expect(413);
+    await actor.agent.post('/api/v1/admin/media').set('x-csrf-token',actor.csrf).attach('file',Buffer.concat([png,Buffer.alloc(5*1024*1024+1-png.length)]),{filename:'large.png',contentType:'image/png'}).expect(413);
+  });
+
+  it('uploads validated GLB and self-contained glTF assets to raw storage',async()=>{
+    const actor=await login(await createAdmin());
+    const glbJson=Buffer.from(JSON.stringify({asset:{version:'2.0'}}));
+    const glbJsonLength=Math.ceil(glbJson.length/4)*4;
+    const glb=Buffer.alloc(20+glbJsonLength);
+    glb.write('glTF',0);glb.writeUInt32LE(2,4);glb.writeUInt32LE(glb.length,8);glb.writeUInt32LE(glbJsonLength,12);glb.writeUInt32LE(0x4e4f534a,16);glb.fill(0x20,20);glbJson.copy(glb,20);
+    const uploadedGlb=await actor.agent.post('/api/v1/admin/media').set('x-csrf-token',actor.csrf).attach('file',glb,{filename:'guard.glb',contentType:'model/gltf-binary'}).expect(201);
+    expect(uploadedGlb.body.type).toBe('model/gltf-binary');expect(uploadedGlb.body.resourceType).toBe('raw');
+
+    const gltf=Buffer.from(JSON.stringify({asset:{version:'2.0'},buffers:[{uri:'scene.bin',byteLength:4}]}));
+    const uploadedGltf=await actor.agent.post('/api/v1/admin/media').set('x-csrf-token',actor.csrf).field('resourcePath','scene.bin').attach('file',gltf,{filename:'scene.gltf',contentType:'model/gltf+json'}).attach('resource',Buffer.from([1,2,3,4]),{filename:'scene.bin',contentType:'application/octet-stream'}).expect(201);
+    expect(uploadedGltf.body.type).toBe('model/gltf+json');expect(uploadedGltf.body.dependencies).toHaveLength(1);
+    expect(provider.upload.mock.calls.at(-1)[0].resourceType).toBe('raw');
+    expect(provider.upload.mock.calls.at(-1)[0].buffer.toString()).toContain('https://cdn.example.test/');
+    await actor.agent.post('/api/v1/admin/media').set('x-csrf-token',actor.csrf).attach('file',Buffer.from('not gltf'),{filename:'invalid.gltf',contentType:'model/gltf+json'}).expect(415);
+  });
+
+  it('uploads MP4 video assets and removes their Cloudinary resource type',async()=>{
+    const actor=await login(await createAdmin());
+    const mp4=Buffer.alloc(16);mp4.write('....ftypisom',0,'ascii');
+    const uploaded=await actor.agent.post('/api/v1/admin/media').set('x-csrf-token',actor.csrf).attach('file',mp4,{filename:'intro.mp4',contentType:'video/mp4'}).expect(201);
+    expect(uploaded.body.type).toBe('video/mp4');expect(uploaded.body.resourceType).toBe('video');
+    await actor.agent.delete(`/api/v1/admin/media/${uploaded.body._id}`).set('x-csrf-token',actor.csrf).expect(200);
+    expect(provider.destroy).toHaveBeenCalledWith(uploaded.body.publicId,'video');
   });
 
   it('serves only published content, sorts and caps homepage services and gallery, resolves media, and limits event categories',async()=>{

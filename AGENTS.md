@@ -4,7 +4,7 @@ Public multi-page website, admin CMS and enquiry management. MERN.
 
 ## Sources of truth
 1. `docs/PRD.md` decides behaviour, data and wording. Section 17 overrides earlier sections.
-2. `docs/homepage-approved.png` decides homepage layout and style, with the changes in PRD section 3.
+2. `docs/DESIGN.md` and `docs/design-reference/` decide homepage layout and style. The `hero.png` frame is primary; `current-site.png` shows the current build.
 3. This file and the current phase prompt add implementation detail. If they conflict with the PRD, stop and ask.
 
 Never edit `docs/PRD.md`. Never copy text or numbers from the image; its text is garbled.

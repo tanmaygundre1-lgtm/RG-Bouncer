@@ -5,6 +5,6 @@ const env={FIRST_ADMIN_NAME:'First Admin',FIRST_ADMIN_EMAIL:'first@example.com',
 describe('seed script',()=>{
  it('is idempotent and never overwrites edited content',async()=>{
   await runSeed(env); await Page.updateOne({slug:'about'},{$set:{'published.heading':'Edited heading'}}); await runSeed(env);
-  expect(await AdminUser.countDocuments()).toBe(1);expect(await Page.countDocuments()).toBe(9);expect(await Page.findOne({slug:'about'}).then(p=>p.published.heading)).toBe('Edited heading');expect(await HomeContent.countDocuments()).toBe(1);expect(await Service.countDocuments()).toBe(6);expect(await EventCategory.countDocuments()).toBe(5);expect(await Faq.countDocuments()).toBe(4);expect(await SiteSettings.countDocuments()).toBe(1);expect(await Event.countDocuments()).toBe(0);expect(await TrainingModule.countDocuments()).toBe(0);expect(await StaffProfile.countDocuments()).toBe(0);
+  expect(await AdminUser.countDocuments()).toBe(1);expect(await Page.countDocuments()).toBe(9);expect(await Page.findOne({slug:'about'}).then(p=>p.published.heading)).toBe('Edited heading');expect(await HomeContent.countDocuments()).toBe(1);expect(await Service.countDocuments()).toBe(7);expect(await EventCategory.countDocuments()).toBe(5);expect(await Faq.countDocuments()).toBe(4);expect(await SiteSettings.countDocuments()).toBe(1);expect(await Event.countDocuments()).toBe(0);expect(await TrainingModule.countDocuments()).toBe(0);expect(await StaffProfile.countDocuments()).toBe(0);
  });
 });

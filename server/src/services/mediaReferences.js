@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { MediaAsset,HomeContent,Page,Service,Event,EventCategory,TrainingModule,StaffProfile,Faq,SiteSettings } from '../models/index.js';
 
-const MEDIA_KEYS=new Set(['mediaId','coverImage','photo','image','shareImage','logoMediaId','faviconMediaId']);
+const MEDIA_KEYS=new Set(['mediaId','coverImage','iconMediaId','modelMediaId','backgroundMediaId','photo','image','shareImage','logoMediaId','faviconMediaId']);
 const toPlain=value=>value?.toObject?value.toObject():value;
 function collect(value,ids){if(Array.isArray(value)){for(const item of value)collect(item,ids);return;}if(!value||typeof value!=='object')return;for(const [key,child]of Object.entries(value)){if(MEDIA_KEYS.has(key)&&child&&mongoose.isValidObjectId(child))ids.add(String(child));else if(child&&typeof child==='object')collect(child,ids);}}
 function replace(value,media,key=''){
@@ -9,14 +9,14 @@ function replace(value,media,key=''){
   if(value instanceof Date)return value;
   if(Buffer.isBuffer(value))return value.toString('base64');
   if(value&&typeof value==='object'&&value._bsontype==='ObjectId'){
-    const id=String(value);if(MEDIA_KEYS.has(key)){const asset=media.get(id);return asset?{id,url:asset.url,altText:asset.altText}:null;}return id;
+    const id=String(value);if(MEDIA_KEYS.has(key)){const asset=media.get(id);return asset?{id,url:asset.url,altText:asset.altText,type:asset.type}:null;}return id;
   }
-  if(value&&typeof value==='object'){const out={};for(const [field,child]of Object.entries(value)){if(MEDIA_KEYS.has(field)&&child){const id=String(child?._bsontype==='ObjectId'?child:child);const asset=media.get(id);out[field]=asset?{id,url:asset.url,altText:asset.altText}:null;}else out[field]=replace(child,media,field);}return out;}
+  if(value&&typeof value==='object'){const out={};for(const [field,child]of Object.entries(value)){if(MEDIA_KEYS.has(field)&&child){const id=String(child?._bsontype==='ObjectId'?child:child);const asset=media.get(id);out[field]=asset?{id,url:asset.url,altText:asset.altText,type:asset.type}:null;}else out[field]=replace(child,media,field);}return out;}
   return value;
 }
 export async function resolveMediaReferences(input){
   const value=toPlain(input);const ids=new Set();collect(value,ids);let media=new Map();
-  if(ids.size){const assets=await MediaAsset.find({_id:{$in:[...ids]}}).select('_id url altText').lean();media=new Map(assets.map(asset=>[String(asset._id),asset]));}
+  if(ids.size){const assets=await MediaAsset.find({_id:{$in:[...ids]}}).select('_id url altText type').lean();media=new Map(assets.map(asset=>[String(asset._id),asset]));}
   return replace(value,media);
 }
 const version=(doc,seo)=>({id:String(doc._id),slug:doc.slug,order:doc.order,content:doc.published,...(seo?{seo:doc.seo}:{})});

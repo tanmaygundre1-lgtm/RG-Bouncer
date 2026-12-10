@@ -50,6 +50,10 @@ The admin content routes are:
 
 For services, events, training, team and FAQs: `GET` lists with paging/filter (`status`, `search`); `POST` creates a Draft from `{ slug, order?, draft }`; `GET /:id` reads an editor record; `PUT /:id` saves the complete `{ draft, slug?, order? }`; `POST /:id/publish`, `/discard`, or `/archive` runs the shared publishing operation; `GET /:id/preview` is admin-only; `DELETE /:id` deletes where allowed; and `PATCH /reorder` accepts `{ items: [{ id, order }] }`.
 
+Service draft and published content include `cardStyle: 'icon' | 'photo'` and nullable `iconMediaId`; the existing `coverImage` field remains the card photo. Publishing a photo-style service requires a `coverImage`. Public service responses resolve both `iconMediaId` and `coverImage` to media URL/alt-text objects. The homepage API still caps service cards at six; `/public/services` returns every published service for the services page and quote selector. Run `npm run migrate:service-cards` once after deployment to add the seventh service and backfill legacy card defaults without overwriting content.
+
+Homepage drafts may include hero `modelMediaId`, `backgroundMediaId`, `details`, and `modelSettings` (`scale` 0.25–3 and `rotationX`, `rotationY`, `rotationZ` from -180° to 180°). The current hero `photo` remains its fallback image. The homepage `media` object supports `type: 'image' | 'video'`, `mediaId`, `videoUrl`, `heading`, and `description`; its media references stay draft-only until Publish. Supported external video URLs are HTTPS MP4, YouTube, or Vimeo.
+
 Saving a draft keeps the current status and live published object. The response has `hasUnpublishedChanges`, true only for Published records with a non-null draft. Publishing validates required fields, copies a present draft to `published`, clears the draft and sets `firstPublishedAt` once. Publishing an Archived record with no draft restores it to Published. Discard clears only the draft. Slugs cannot change after first publish. A service with `firstPublishedAt` can be archived but cannot be deleted.
 
 Pages have `GET /admin/pages`, `GET /:slug`, `PUT /:slug` with a complete `{ draft }`, `POST /:slug/publish`, `/discard`, and `GET /:slug/preview`. Page creation, deletion, archive and status changes are rejected. Page content saves and publishing never change top-level SEO. The editable page copy routes for Training and Team are `/admin/training/page` and `/admin/team/page`, with corresponding `/preview`, `/publish`, and `/discard` paths. Contact and quote pages use site settings for business details. Homepage content has `GET /admin/homepage`, `PUT /admin/homepage` with `{ draft }`, and `POST /publish`, `/discard`, plus `GET /preview`; it cannot be created, deleted, archived or unpublished.
@@ -59,11 +63,11 @@ Events have category endpoints at `/admin/events/categories`: `GET`, `POST { nam
 ## Media
 
 - `GET /admin/media?page=&limit=&folder=&search=` lists assets.
-- `POST /admin/media` accepts one multipart `file` (JPEG, PNG or WebP), plus optional `name`, `caption`, `altText`, and `folder`. File signatures are checked; the file limit is 5 MiB. Stored/provider names are generated and safe; the original filename is not used as a storage path.
+- `POST /admin/media` accepts one multipart `file` (JPEG, PNG, WebP, MP4, GLB or glTF), plus optional `name`, `caption`, `altText`, and `folder`. Images are signature checked and limited to 5 MiB; MP4 and 3D files are limited to 50 MiB. glTF 2.0 files with external resources also accept repeated `resource` files paired with `resourcePath` values; each local buffer/texture must be supplied, and external URL references are rejected. Stored/provider names are generated and safe; the original filename is never used as a storage path. Cloudinary `image`, `video`, and `raw` resources are used for their respective formats.
 - `PATCH /admin/media/:id` updates metadata.
 - `DELETE /admin/media/:id` checks live references across every draft, published and archived content record, settings and SEO. A used asset returns 409 with `details.usedIn`. For an unused asset Cloudinary deletion happens before MongoDB deletion. A provider failure keeps the MongoDB asset and returns an error; Cloudinary's `not found` result is treated as already deleted.
 
-Cloudinary uses its signed REST API. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`; no raw provider credentials are returned by the API.
+Cloudinary uses its signed REST API. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`; no raw provider credentials are returned by the API. Deleting a glTF asset also removes the raw Cloudinary files uploaded for its sidecar resources.
 
 ## Settings, SEO, users, dashboard and logs
 
@@ -95,7 +99,7 @@ Audit records store admin ID, action, target type/ID, changed field names and ti
 
 ## Page metadata, sitemap and security headers
 
-Production Express serves `client/dist/index.html` through the document route (static middleware has `index:false`, so `/` receives metadata injection too). The document route returns 404 with the React not-found shell for unknown, draft and archived public URLs. Authenticated admin previews of existing draft service/event slugs retain the preview flow.
+Production Express serves `client/dist/index.html` through the document route (static middleware has `index:false`, so `/` receives metadata injection too). The document route returns 404 with the React not-found shell for unknown, draft and archived public URLs. Authenticated admin previews of existing draft service/event slugs retain the preview flow. The home hero stores `photoStyle` (`framed` or `cutout`) in the hero object; `npm run migrate:home-photo-style` adds the framed default to existing database records.
 
 Metadata precedence is item SEO, then the fixed section page SEO for service/event details, then site defaults. HTML attributes and JSON-LD are escaped. Responses include title, description, canonical, Open Graph, Twitter card and robots tags, WebPage/BreadcrumbList JSON-LD, stored LocalBusiness data, and Service JSON-LD on published service details. `/sitemap.xml` includes published, indexable fixed pages, services and events. `/robots.txt` disallows `/admin` and `/api` and links to the sitemap.
 

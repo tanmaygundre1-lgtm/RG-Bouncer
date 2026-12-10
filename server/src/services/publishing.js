@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { HomeContent,Page,Service,Event,EventCategory,TrainingModule,StaffProfile,Faq } from '../models/index.js';
+import { HomeContent,Page,Service,Event,EventCategory,TrainingModule,StaffProfile,Faq,MediaAsset } from '../models/index.js';
 import { HttpError } from '../utils/httpError.js';
 import { recordAudit } from './audit.js';
 
@@ -15,6 +15,8 @@ async function validatePublish(type,content){
   if(missing.length)throw new HttpError(422,'Required content is missing',{fields:missing});
   if(type==='events'&&(!content.categoryId||!mongoose.isValidObjectId(content.categoryId)))throw new HttpError(422,'A valid event category is required',{fields:['categoryId']});
   if(type==='events'&&!await EventCategory.exists({_id:content.categoryId}))throw new HttpError(422,'Event category does not exist',{fields:['categoryId']});
+  if(type==='services'&&content.cardStyle==='photo'&&!content.coverImage)throw new HttpError(422,'Photo-style service cards require a cover photo',{fields:['coverImage']});
+  if(type==='services'&&content.cardStyle!==undefined&&!['icon','photo'].includes(content.cardStyle))throw new HttpError(422,'Choose an icon or photo card style',{fields:['cardStyle']});
 }
 function modelFor(type){const config=contentTypes[type];if(!config)throw new HttpError(404,'Content type not found');return config;}
 export function getContent(id,type){const {model}=modelFor(type);return model.findById(id).then(doc=>{if(!doc)throw new HttpError(404,'Content item not found');return doc;});}
@@ -59,7 +61,16 @@ export async function reorder(type,items,req){const {model,target}=modelFor(type
 export const fixedContent={
   homepage:{model:HomeContent,target:'HomeContent',key:{key:'home'}},pages:{model:Page,target:'Page'}
 };
-function validateFixedPublish(kind,content){
+function supportedVideoUrl(value){
+  if(typeof value!=='string'||!value.trim())return false;
+  try{
+    const url=new URL(value);
+    if(url.protocol!=='https:')return false;
+    if(['youtube.com','www.youtube.com','youtu.be','www.youtube-nocookie.com','player.vimeo.com','vimeo.com','www.vimeo.com'].includes(url.hostname))return true;
+    return url.pathname.toLowerCase().endsWith('.mp4');
+  }catch{return false;}
+}
+async function validateFixedPublish(kind,content){
   if(!content||typeof content!=='object'||Array.isArray(content))throw new HttpError(422,'A complete content object is required');
   const required=kind==='homepage'?[
     ['hero','label'],['hero','headline'],['hero','paragraph'],['hero','infoCardTitle'],['hero','infoCardText'],['about','heading'],['about','paragraph'],['teamApproach','heading'],['teamApproach','paragraph'],['quoteCard','label'],['quoteCard','heading'],['quoteCard','text']
@@ -67,9 +78,21 @@ function validateFixedPublish(kind,content){
   const textOk=value=>typeof value==='string'&&Boolean(value.trim());
   const missing=required.filter(path=>{let value=content;for(const key of path)value=value?.[key];return !textOk(value);}).map(path=>path.join('.'));
   if(kind==='homepage'){
+    if(content.hero?.photoStyle!==undefined&&!['framed','cutout'].includes(content.hero.photoStyle))missing.push('hero.photoStyle');
     if(!Array.isArray(content.about?.tags)||content.about.tags.length!==2||content.about.tags.some(tag=>!textOk(tag)))missing.push('about.tags');
     if(!Array.isArray(content.whyCards)||content.whyCards.length!==4||content.whyCards.some(card=>!textOk(card?.title)||!textOk(card?.description)))missing.push('whyCards');
     if(!Array.isArray(content.steps)||content.steps.length!==4||content.steps.some(step=>!textOk(step?.title)||!textOk(step?.description)))missing.push('steps');
+    const scale=content.hero?.modelSettings?.scale;
+    if(scale!==undefined&&(!Number.isFinite(Number(scale))||Number(scale)<0.25||Number(scale)>3))missing.push('hero.modelSettings.scale');
+    for(const axis of ['rotationX','rotationY','rotationZ']){const angle=content.hero?.modelSettings?.[axis];if(angle!==undefined&&(!Number.isFinite(Number(angle))||Number(angle)<-180||Number(angle)>180))missing.push(`hero.modelSettings.${axis}`);}
+    const media=content.media||{};
+    if(media.type==='image'&&media.mediaId&&!await MediaAsset.exists({_id:media.mediaId,type:/^image\//}))missing.push('media.mediaId');
+    if(media.type==='video'){
+      if(media.mediaId){if(!await MediaAsset.exists({_id:media.mediaId,type:'video/mp4'}))missing.push('media.mediaId');}
+      else if(!supportedVideoUrl(media.videoUrl))missing.push('media.videoUrl');
+    }
+    if(content.hero?.modelMediaId&&!await MediaAsset.exists({_id:content.hero.modelMediaId,type:/^model\//}))missing.push('hero.modelMediaId');
+    if(content.hero?.backgroundMediaId&&!await MediaAsset.exists({_id:content.hero.backgroundMediaId,type:/^image\//}))missing.push('hero.backgroundMediaId');
   }
   if(missing.length)throw new HttpError(422,'Required content is missing',{fields:missing});
 }
@@ -92,7 +115,7 @@ export async function publishFixed(kind,id,req){
   const {config,doc}=await findFixed(kind,id);
   if(kind==='pages'&&!fixedPageContentSlugs.has(id))throw new HttpError(403,'This fixed page content is maintained in its own settings');
   const fields={status:'Published',firstPublishedAt:doc.firstPublishedAt||new Date()};
-  if(doc.draft!==null){const content=contentFor(doc,'draft');validateFixedPublish(kind,content);fields.published=content;fields.draft=null;}
+  if(doc.draft!==null){const content=contentFor(doc,'draft');await validateFixedPublish(kind,content);fields.published=content;fields.draft=null;}
   else if(!doc.published)throw new HttpError(422,'There is no draft or published content to publish');
   const publishedDoc=await updateFixedFields(kind,config,doc,fields);
   await recordAudit({adminId:req.admin._id,action:'content_published',targetType:config.target,targetId:publishedDoc.id,changedFields:['published','draft']});
