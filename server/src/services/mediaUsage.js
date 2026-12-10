@@ -7,7 +7,9 @@ function findReferences(value,target,path,refs){
   if(Array.isArray(value)){value.forEach((entry,index)=>findReferences(entry,target,`${path}[${index}]`,refs));return;}
   if(!value||typeof value!=='object'||value._bsontype==='ObjectId')return;
   for(const [key,child]of Object.entries(value)){
-    const next=path?`${path}.${key}`:key;if(mediaField(key)&&mediaId(child)===target)refs.push(next);
+    const next=path?`${path}.${key}`:key;
+    if(key==='serviceCardBackgrounds'&&child&&typeof child==='object'&&!Array.isArray(child)){for(const [serviceId,assetId]of Object.entries(child))if(mediaId(assetId)===target)refs.push(`${next}.${serviceId}`);}
+    else if(mediaField(key)&&mediaId(child)===target)refs.push(next);
     if(child&&typeof child==='object')findReferences(child,target,next,refs);
   }
 }

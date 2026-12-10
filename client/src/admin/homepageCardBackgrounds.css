@@ -1,0 +1,22 @@
+.homepage-card-bg-section{display:grid;gap:18px;margin-top:24px;padding-top:22px;border-top:1px solid var(--line)}
+.homepage-card-bg-heading h2{margin:0 0 5px;color:var(--wine);font-size:17px}
+.homepage-card-bg-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.9fr);align-items:center;gap:20px;padding:18px;border:1px solid var(--line);border-radius:11px;background:#fcfaf9}
+.homepage-card-bg-controls{min-width:0}
+.homepage-card-bg-controls h3{margin:0 0 12px;color:var(--wine);font-size:14px;overflow-wrap:anywhere}
+.homepage-card-bg-actions{display:flex;align-items:center;gap:14px}
+.homepage-card-bg-image{display:grid;place-items:center;flex:none;width:160px;height:100px;overflow:hidden;border:1px solid #ffffff45;border-radius:9px;background:linear-gradient(135deg,#4A1019,#1A0B0E)}
+.homepage-card-bg-image img{display:block;width:100%;height:100%;object-fit:cover}
+.homepage-card-bg-image>span{width:100%;height:100%;background:linear-gradient(135deg,#4A1019,#1A0B0E)}
+.homepage-card-bg-actions>div:last-child{display:grid;justify-items:start;gap:6px}
+.homepage-card-bg-actions .button{min-height:38px;font-size:12px}
+.homepage-card-bg-live{min-width:0}
+.homepage-card-bg-live>.home-service-card{width:100%;min-height:260px}
+.home-service-card.preview-hover-state{transform:none;border-color:#D62839;box-shadow:0 12px 32px rgba(214,40,57,.25)}
+.home-service-card.preview-hover-state .home-service-background{opacity:1;transform:none}
+.home-service-card.preview-hover-state:after{opacity:1}
+.home-service-card.preview-hover-state .home-service-icon{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.28);color:#fff}
+.home-service-card.preview-hover-state .home-service-short{opacity:0}
+.home-service-card.preview-hover-state .home-service-long{opacity:1}
+.home-service-card.preview-hover-state .home-service-learn{padding-inline:15px;border:1px solid rgba(255,255,255,.30);border-radius:999px;background:rgba(255,255,255,.16);color:#fff}
+@media(max-width:900px){.homepage-card-bg-row{grid-template-columns:minmax(0,1fr)}.homepage-card-bg-live{max-width:460px}}
+@media(max-width:600px){.homepage-card-bg-row{padding:13px}.homepage-card-bg-actions{align-items:flex-start;flex-direction:column}.homepage-card-bg-live{width:100%}.homepage-card-bg-live>.home-service-card{min-height:260px}}

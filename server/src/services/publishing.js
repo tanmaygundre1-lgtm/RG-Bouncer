@@ -45,7 +45,7 @@ export async function publish(type,id,req){
 export async function discard(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);doc.draft=null;doc.markModified('draft');await doc.save();await log(req,'draft_discarded',target,doc,['draft']);return serializeContent(doc);}
 export async function archive(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);doc.status='Archived';await doc.save();await log(req,'content_archived',target,doc,['status']);return serializeContent(doc);}
 export async function preview(type,id){const doc=await getContent(id,type);return {id:doc.id,slug:doc.slug,status:doc.status,content:contentFor(doc,'draft')??contentFor(doc,'published'),isDraft:doc.draft!==null};}
-export async function deleteContent(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);if(type==='services'&&doc.firstPublishedAt)throw new HttpError(409,'A service that has been published can only be archived');await doc.deleteOne();await log(req,'content_deleted',target,doc,['deleted']);return {id:doc.id};}
+export async function deleteContent(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);if(type==='services'&&doc.firstPublishedAt)throw new HttpError(409,'A service that has been published can only be archived');await doc.deleteOne();if(type==='services')await HomeContent.updateMany({},{$unset:{[`draft.serviceCardBackgrounds.${doc.id}`]:'',[`published.serviceCardBackgrounds.${doc.id}`]:''}});await log(req,'content_deleted',target,doc,['deleted']);return {id:doc.id};}
 export async function listContent(type,{page=1,limit=20,status,search}={}){
   const {model}=modelFor(type);const query={};if(status)query.status=status;
   if(search){const escaped=search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');query.$or=[...['title','name','question','displayName','role','shortDescription'].flatMap(k=>[{[`draft.${k}`]:{$regex:escaped,$options:'i'}},{[`published.${k}`]:{$regex:escaped,$options:'i'}}])];}
@@ -93,6 +93,16 @@ async function validateFixedPublish(kind,content){
     }
     if(content.hero?.modelMediaId&&!await MediaAsset.exists({_id:content.hero.modelMediaId,type:/^model\//}))missing.push('hero.modelMediaId');
     if(content.hero?.backgroundMediaId&&!await MediaAsset.exists({_id:content.hero.backgroundMediaId,type:/^image\//}))missing.push('hero.backgroundMediaId');
+    const cardBackgrounds=content.serviceCardBackgrounds;
+    if(cardBackgrounds!==undefined&&(!cardBackgrounds||typeof cardBackgrounds!=='object'||Array.isArray(cardBackgrounds)))missing.push('serviceCardBackgrounds');
+    if(cardBackgrounds&&typeof cardBackgrounds==='object'&&!Array.isArray(cardBackgrounds)){
+      const publishedServices=await Service.find({status:'Published'}).select('_id').lean();
+      const publishedServiceIds=new Set(publishedServices.map(service=>String(service._id)));
+      for(const [serviceId,mediaId]of Object.entries(cardBackgrounds)){
+        if(!publishedServiceIds.has(serviceId))continue;
+        if(!mongoose.isValidObjectId(mediaId)||!await MediaAsset.exists({_id:mediaId,type:/^image\//}))missing.push(`serviceCardBackgrounds.${serviceId}`);
+      }
+    }
   }
   if(missing.length)throw new HttpError(422,'Required content is missing',{fields:missing});
 }

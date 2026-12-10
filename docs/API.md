@@ -23,6 +23,8 @@ Base path: `/api/v1`. JSON errors have an `error` message and may include `detai
 
 Media references in public content are resolved to `{ id, url, altText }`; unavailable referenced assets resolve to `null`. Event gallery entries retain their caption, order and `showOnHome` flag. Event `categoryId`, `serviceIds`, featured state and SEO are part of the draft/published content object.
 
+Homepage content includes `serviceCardBackgrounds`, mapping returned homepage service IDs to resolved `{ id, url, altText, type }` background media objects. Only the first six Published services are included; archived, unpublished, and other non-homepage service entries are ignored. A card uses its override, then its service cover, then the built-in wine-to-crimson gradient.
+
 ## Authentication
 
 | Method and path | Access | Behavior |
@@ -52,6 +54,8 @@ For services, events, training, team and FAQs: `GET` lists with paging/filter (`
 
 Service draft and published content include `cardStyle: 'icon' | 'photo'` and nullable `iconMediaId`; the existing `coverImage` field remains the card photo. Publishing a photo-style service requires a `coverImage`. Public service responses resolve both `iconMediaId` and `coverImage` to media URL/alt-text objects. The homepage API still caps service cards at six; `/public/services` returns every published service for the services page and quote selector. Run `npm run migrate:service-cards` once after deployment to add the seventh service and backfill legacy card defaults without overwriting content.
 
+Homepage drafts may include `serviceCardBackgrounds`, an object mapping service IDs to MediaAsset IDs. The homepage editor lists the first six Published services in homepage order. Publishing validates assigned IDs as existing images for Published services; entries for Archived or unpublished services are ignored. Deleting a service removes its key from homepage draft and published maps. Saving preserves overrides in the draft; the public homepage sees them only after Publish. `npm run migrate:home-service-card-backgrounds` initializes this map idempotently for existing homepage content.
+
 Homepage drafts may include hero `modelMediaId`, `backgroundMediaId`, `details`, and `modelSettings` (`scale` 0.25–3 and `rotationX`, `rotationY`, `rotationZ` from -180° to 180°). The current hero `photo` remains its fallback image. The homepage `media` object supports `type: 'image' | 'video'`, `mediaId`, `videoUrl`, `heading`, and `description`; its media references stay draft-only until Publish. Supported external video URLs are HTTPS MP4, YouTube, or Vimeo.
 
 Saving a draft keeps the current status and live published object. The response has `hasUnpublishedChanges`, true only for Published records with a non-null draft. Publishing validates required fields, copies a present draft to `published`, clears the draft and sets `firstPublishedAt` once. Publishing an Archived record with no draft restores it to Published. Discard clears only the draft. Slugs cannot change after first publish. A service with `firstPublishedAt` can be archived but cannot be deleted.
@@ -65,7 +69,7 @@ Events have category endpoints at `/admin/events/categories`: `GET`, `POST { nam
 - `GET /admin/media?page=&limit=&folder=&search=` lists assets.
 - `POST /admin/media` accepts one multipart `file` (JPEG, PNG, WebP, MP4, GLB or glTF), plus optional `name`, `caption`, `altText`, and `folder`. Images are signature checked and limited to 5 MiB; MP4 and 3D files are limited to 50 MiB. glTF 2.0 files with external resources also accept repeated `resource` files paired with `resourcePath` values; each local buffer/texture must be supplied, and external URL references are rejected. Stored/provider names are generated and safe; the original filename is never used as a storage path. Cloudinary `image`, `video`, and `raw` resources are used for their respective formats.
 - `PATCH /admin/media/:id` updates metadata.
-- `DELETE /admin/media/:id` checks live references across every draft, published and archived content record, settings and SEO. A used asset returns 409 with `details.usedIn`. For an unused asset Cloudinary deletion happens before MongoDB deletion. A provider failure keeps the MongoDB asset and returns an error; Cloudinary's `not found` result is treated as already deleted.
+- `DELETE /admin/media/:id` checks live references across every draft, published and archived content record, settings and SEO, including homepage service-card background overrides. A used asset returns 409 with `details.usedIn`. For an unused asset Cloudinary deletion happens before MongoDB deletion. A provider failure keeps the MongoDB asset and returns an error; Cloudinary's `not found` result is treated as already deleted.
 
 Cloudinary uses its signed REST API. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`; no raw provider credentials are returned by the API. Deleting a glTF asset also removes the raw Cloudinary files uploaded for its sidecar resources.
 

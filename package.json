@@ -11,6 +11,7 @@
     "prelaunch": "npm run prelaunch -w server",
     "migrate:service-cards": "npm run migrate:service-cards -w server",
     "migrate:home-photo-style": "npm run migrate:home-photo-style -w server",
+    "migrate:home-service-card-backgrounds": "npm run migrate:home-service-card-backgrounds -w server",
     "admin:reset": "npm run admin:reset -w server"
   },
   "devDependencies": {"concurrently":"^9.1.2","ajv":"^6.15.0","chai":"^5.3.3","vite":"^6.4.6","mongodb":"^6.22.0","caniuse-lite":"^1.0.30001832","@noble/hashes":"^1.8.0"},

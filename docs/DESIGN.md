@@ -30,12 +30,12 @@ Keep the PRD section order and content sources.
 
 - About uses a dark panel with an API heading, text, link and a slow marquee of categories from published events. Pause the marquee on hover; under reduced motion show a static wrapped list.
 - Team approach uses a cream panel and hides when there is no photo.
-- Services use a dark panel and a three-column desktop grid of at most six homepage services. Cards have a notched order tab, a centered 22px title, icon or photo art, and crimson hover/focus treatment with the short description and Learn more. Touch layouts keep descriptions visible and avoid the hover flood. Service detail uses its cover, first gallery image or an icon fallback.
+- Services use a dark panel and a three-column desktop grid of at most six homepage services (two columns on tablet, one on mobile, 20px gaps). Cards use a 22px radius, subtle border, 24px padding, and a 260px minimum height. The top row pairs a 52px crimson-tinted Lucide icon tile with a `/ 01` index. The lower block shows a 24px title, a two-line short description, and a 15px+ Learn more link. On fine-pointer hover or keyboard focus, an editable background fades in under a crimson-to-dark overlay, the long card paragraph replaces the short copy in the same grid cell, and the CTA becomes a glass pill. Touch keeps the resting state and the whole card is a link. Backgrounds fall back from the homepage override to the service cover and then a wine-to-crimson gradient. Service-detail heroes use the matching service PNG centered over the cover photo or wine panel.
 - Why R.G. uses four cream cards with notched number tabs, fixed 56px icon circles, 20px headings and 16px copy.
 - Gallery uses a dark panel, staggered masonry layout and category filter pills; hide it when empty.
 - How we work uses four cream steps with 64px numbered circles on a connecting line.
 - FAQ and quote use dark and cream panels respectively. The quote contains the existing five-field form. The quote panel does not have a separate duplicate contact band.
-- Footer is a dark panel with four even columns and 16px links.
+- Footer is a dark panel with a `1.4fr 1fr 1fr 1.2fr` grid on desktop, two columns on tablet and one on mobile, with 40px gaps. Its logo mark is 48px high and never overlaps the brand name or links.
 
 ## Motion and access
 

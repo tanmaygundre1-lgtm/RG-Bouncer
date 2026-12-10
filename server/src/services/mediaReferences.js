@@ -1,13 +1,14 @@
 import mongoose from 'mongoose';
 import { MediaAsset,HomeContent,Page,Service,Event,EventCategory,TrainingModule,StaffProfile,Faq,SiteSettings } from '../models/index.js';
 
-const MEDIA_KEYS=new Set(['mediaId','coverImage','iconMediaId','modelMediaId','backgroundMediaId','photo','image','shareImage','logoMediaId','faviconMediaId']);
+const MEDIA_KEYS=new Set(['mediaId','coverImage','coverMediaId','iconMediaId','modelMediaId','backgroundMediaId','photo','image','shareImage','logoMediaId','faviconMediaId']);
 const toPlain=value=>value?.toObject?value.toObject():value;
-function collect(value,ids){if(Array.isArray(value)){for(const item of value)collect(item,ids);return;}if(!value||typeof value!=='object')return;for(const [key,child]of Object.entries(value)){if(MEDIA_KEYS.has(key)&&child&&mongoose.isValidObjectId(child))ids.add(String(child));else if(child&&typeof child==='object')collect(child,ids);}}
+function collect(value,ids,key=''){if(Array.isArray(value)){for(const item of value)collect(item,ids);return;}if(!value||typeof value!=='object'||value._bsontype==='ObjectId')return;if(key==='serviceCardBackgrounds'){for(const mediaId of Object.values(value))if(mediaId&&mongoose.isValidObjectId(mediaId))ids.add(String(mediaId));return;}for(const [field,child]of Object.entries(value)){if(MEDIA_KEYS.has(field)&&child&&mongoose.isValidObjectId(child))ids.add(String(child));else if(child&&typeof child==='object')collect(child,ids,field);}}
 function replace(value,media,key=''){
   if(Array.isArray(value))return value.map(item=>replace(item,media));
   if(value instanceof Date)return value;
   if(Buffer.isBuffer(value))return value.toString('base64');
+  if(key==='serviceCardBackgrounds'){if(!value||typeof value!=='object'||Array.isArray(value))return {};return Object.fromEntries(Object.entries(value).map(([serviceId,rawId])=>{const id=String(rawId?._bsontype==='ObjectId'?rawId:rawId);const asset=media.get(id);return [serviceId,asset?{id,url:asset.url,altText:asset.altText,type:asset.type}:null];}));}
   if(value&&typeof value==='object'&&value._bsontype==='ObjectId'){
     const id=String(value);if(MEDIA_KEYS.has(key)){const asset=media.get(id);return asset?{id,url:asset.url,altText:asset.altText,type:asset.type}:null;}return id;
   }
@@ -32,7 +33,11 @@ export async function homepageData(){
   const categoryIds=new Set(topGallery.map(photo=>String(photo.categoryId||'')).filter(Boolean));
   const categories=categoryIds.size?await EventCategory.find({_id:{$in:[...categoryIds]}}).lean():[];const categoryMap=new Map(categories.map(c=>[String(c._id),{id:String(c._id),name:c.name,slug:c.slug}]));
   const populatedGallery=topGallery.map(photo=>({...photo,category:categoryMap.get(String(photo.categoryId))||null}));
-  return resolveMediaReferences({content:home?.published||null,seo:homePage?.seo||null,services:services.map(item=>version(item)),gallery:populatedGallery,galleryCategories:[...new Map(populatedGallery.filter(x=>x.category).map(x=>[x.category.id,x.category])).values()],faqs:faqs.map(item=>({id:String(item._id),order:item.order,content:item.published}))});
+  const homepageServiceIds=new Set(services.map(item=>String(item._id)));
+  const savedBackgrounds=home?.published?.serviceCardBackgrounds;
+  const serviceCardBackgrounds=Object.fromEntries(Object.entries(savedBackgrounds&&typeof savedBackgrounds==='object'&&!Array.isArray(savedBackgrounds)?savedBackgrounds:{}).filter(([serviceId])=>homepageServiceIds.has(serviceId)));
+  const content=home?.published?{...home.published,serviceCardBackgrounds}:null;
+  return resolveMediaReferences({content,seo:homePage?.seo||null,services:services.map(item=>version(item)),gallery:populatedGallery,galleryCategories:[...new Map(populatedGallery.filter(x=>x.category).map(x=>[x.category.id,x.category])).values()],faqs:faqs.map(item=>({id:String(item._id),order:item.order,content:item.published}))});
 }
 export async function publicPage(slug){const page=await Page.findOne({slug,status:'Published'}).lean();if(!page)return null;return resolveMediaReferences({slug:page.slug,content:page.published,seo:page.seo});}
 export async function publicServices(slug){const query={status:'Published',...(slug?{slug}:{})};const docs=await Service.find(query).sort({order:1,createdAt:1}).lean();if(slug&&!docs.length)return null;const result=await resolveMediaReferences(docs.map(item=>version(item)));return slug?result[0]:result;}

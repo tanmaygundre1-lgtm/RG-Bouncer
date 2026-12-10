@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleHelp, ClipboardList, FileText, Gauge, Image, LayoutDashboard, LogOut, Menu, Plus, Save, Search, Settings, Shield, Trash2, Upload, Users, X } from 'lucide-react';
 import { api, setCsrfToken } from './api.js';
-import { ServiceIcon } from '../public/ServiceCard.jsx';
+import { ServiceCard, ServiceIcon } from '../public/ServiceCard.jsx';
 import { BrandMark } from '../public/BrandMark.jsx';
 import { ModelViewer } from '../public/ModelViewer.jsx';
 import Enquiries from './Enquiries.jsx';
 import { editorContent, moveItem, setAtPath, slugFrom } from './utils.js';
 import './admin.css';
+import './homepageCardBackgrounds.css';
 
 const navItems = [
   ['Dashboard', '/admin/dashboard', Gauge], ['Enquiries', '/admin/enquiries', ClipboardList], ['Homepage', '/admin/homepage', LayoutDashboard], ['Pages', '/admin/pages', FileText],
@@ -29,11 +30,12 @@ function StatusBadge({ record }) {
   return <span className={`status status-${(record.status || 'published').toLowerCase()}`}>{record.status || 'Published'}</span>;
 }
 const homepageDefaults={
+  serviceCardBackgrounds:{},
   hero:{modelMediaId:null,backgroundMediaId:null,details:'',modelSettings:{scale:1,rotationX:0,rotationY:0,rotationZ:0}},
   media:{type:'image',mediaId:null,videoUrl:'',heading:'',description:''}
 };
 function withHomepageDefaults(content={}){
-  return {...content,hero:{...homepageDefaults.hero,...content.hero,modelSettings:{...homepageDefaults.hero.modelSettings,...content.hero?.modelSettings}},media:{...homepageDefaults.media,...content.media}};
+  return {...content,serviceCardBackgrounds:content.serviceCardBackgrounds&&typeof content.serviceCardBackgrounds==='object'&&!Array.isArray(content.serviceCardBackgrounds)?content.serviceCardBackgrounds:{},hero:{...homepageDefaults.hero,...content.hero,modelSettings:{...homepageDefaults.hero.modelSettings,...content.hero?.modelSettings}},media:{...homepageDefaults.media,...content.media}};
 }
 function isImageAsset(asset){return asset?.type?.startsWith('image/');}
 function MediaAssetPreview({asset,className=''}){
@@ -178,7 +180,7 @@ function FixedEditor({ kind, slug: slugProp, compact = false }) {
   const heading = kind === 'homepage' ? 'Homepage content' : `${pageLabel(slug)} page`;
   return <>{!compact && <Heading eyebrow="Content editor" title={heading} description="Fixed page fields are edited as a complete draft. SEO is managed separately." actions={<Link className="button secondary" to={kind === 'homepage' ? '/admin/dashboard' : '/admin/pages'}><ArrowLeft size={16} /> Back</Link>} />}
     <PageState loading={!record && !error} error={error}>{record && <><div className="editor-meta"><div><StatusBadge record={record} />{record.hasUnpublishedChanges && <span className="unpublished"><span />Unpublished changes</span>}{dirty && <span className="unsaved-note">Unsaved edits</span>}</div><div className="editor-actions"><button className="button secondary" onClick={() => action('preview')} disabled={busy}>Preview</button>{record.draft && <button className="button secondary" onClick={() => action('discard')} disabled={busy}>Discard changes</button>}<button className="button secondary" onClick={() => action('save')} disabled={busy || !dirty}><Save size={16} /> Save draft</button><button className="button primary" onClick={() => action('publish')} disabled={busy || !record.draft && !dirty}><Check size={16} /> Publish</button></div></div>
-      <section className="panel form-panel"><ObjectEditor value={value} onChange={setValue} mediaItems={mediaItems} fixedArrays={kind === 'homepage'} /></section><ErrorBox error={error} /></>}</PageState>{toast && <div className="toast" role="status">{toast}</div>}</>;
+      <section className="panel form-panel"><ObjectEditor value={value} onChange={setValue} mediaItems={mediaItems} fixedArrays={kind === 'homepage'} />{kind==='homepage'&&<HomepageServiceCardBackgrounds backgrounds={value.serviceCardBackgrounds||{}} mediaItems={mediaItems} onChange={serviceCardBackgrounds=>setValue(current=>({...current,serviceCardBackgrounds}))}/>}</section><ErrorBox error={error} /></>}</PageState>{toast && <div className="toast" role="status">{toast}</div>}</>;
 }
 
 function ContentManager({ type, embedded = false }) {
@@ -224,6 +226,7 @@ function ObjectEditor({ value, onChange, mediaItems = [], categories = [], servi
 function labelFor(value) { return value.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').replace(/^./, s => s.toUpperCase()); }
 function ValueField({ name, path, value, onChange, rootValue, mediaItems, categories, services, type, fixedArrays, dynamicObjects }) {
   const label = name==='iconMediaId'?'Card icon (transparent PNG or WebP)':name==='modelMediaId'?'Hero 3D model (.glb or .gltf)':name==='backgroundMediaId'?'Hero expanded background':labelFor(name); const [showPicker, setShowPicker] = useState(false); const mediaField = /image|photo|backgroundMediaId|favicon|logo/i.test(name) || ['shareImage', 'mediaId','iconMediaId'].includes(name);
+  if(path==='serviceCardBackgrounds')return null;
   if(name==='modelMediaId')return <ModelMediaField path={path} value={value} onChange={onChange} mediaItems={mediaItems} hero={rootValue?.hero||{}}/>;
   if(path==='media.mediaId'&&rootValue?.media?.type==='video')return <HomepageVideoField path={path} value={value} onChange={onChange} mediaItems={mediaItems} media={rootValue.media}/>;
   if(path==='media.videoUrl')return <label>{label}<input type="url" value={value||''} onChange={event=>onChange(path,event.target.value)} placeholder="HTTPS MP4, YouTube or Vimeo URL"/><small>Use an HTTPS MP4 link or a YouTube/Vimeo video URL.</small></label>;
@@ -278,6 +281,19 @@ function ServiceCardPreview({content,slug,mediaItems}){
   const cover=mediaItems.find(item=>item._id===content.coverImage),icon=mediaItems.find(item=>item._id===content.iconMediaId),style=content.cardStyle==='photo'&&cover?'photo':'icon';
   return <section className="service-preview panel"><div><h3>Live service card preview</h3><p className="muted">Hover or focus the card to inspect its alternate state.</p></div><Link className={`service-preview-card service-preview-${style}`} to="#preview" onClick={event=>event.preventDefault()}><span className="service-preview-number">/ {String(Number(content.order||0)+1).padStart(2,'0')}</span>{style==='photo'?<img className="preview-art" src={cover.url} alt=""/>:icon?.url?<img className="preview-art preview-icon-image" src={icon.url} alt=""/>:<span className="preview-art preview-fallback"><ServiceIcon slug={slug} size={74}/></span>}<strong>{content.title||'Service title'}</strong><span className="preview-hover"><span>{content.shortDescription||'Short service description'}</span><b>Learn more</b></span></Link></section>;
 }
+function HomepageServiceCardBackgrounds({backgrounds,mediaItems,onChange}){
+  const [services,setServices]=useState([]),[error,setError]=useState(null),[picker,setPicker]=useState(null),[selectedAssets,setSelectedAssets]=useState({});
+  useEffect(()=>{api('/admin/services?limit=100').then(data=>setServices((data.items||[]).filter(item=>item.status==='Published').slice(0,6))).catch(setError);},[]);
+  function update(serviceId,mediaId){const next={...backgrounds};if(mediaId)next[serviceId]=mediaId;else delete next[serviceId];onChange(next);}
+  return <section className="homepage-card-bg-section"><div className="homepage-card-bg-heading"><h2>Service card backgrounds</h2><p className="muted">Choose an image for each of the first six published services. Without an override, the service cover photo is used.</p></div>{error&&<ErrorBox error={error}/>}
+    {services.map((service,index)=>{
+      const content=service.published||{},serviceId=service._id,overrideId=backgrounds[serviceId],override=selectedAssets[serviceId]?.id===overrideId?selectedAssets[serviceId]:mediaItems.find(asset=>asset._id===overrideId),coverId=content.coverMediaId||content.coverImage,cover=mediaItems.find(asset=>asset._id===coverId),current=override||cover||null;
+      const previewItem={id:serviceId,slug:service.slug,content:{...content,coverMediaId:cover,coverImage:cover}};
+      return <article className="homepage-card-bg-row" key={serviceId}><div className="homepage-card-bg-controls"><h3>{String(index+1).padStart(2,'0')} · {content.title||service.slug}</h3><div className="homepage-card-bg-actions"><div className="homepage-card-bg-image">{current?<img src={current.url} alt={`${content.title||service.slug} card background preview`}/>:<span aria-label="Wine gradient background"/>}</div><div><button type="button" className="button secondary" onClick={()=>setPicker(serviceId)}>Change image</button><button type="button" className="button text" onClick={()=>update(serviceId,null)}>Use service cover photo</button></div></div></div><div className="homepage-card-bg-live"><ServiceCard item={previewItem} index={index} homepage backgrounds={{[serviceId]:current}} previewHover onClick={event=>event.preventDefault()}/></div>{picker===serviceId&&<MediaModal onClose={()=>setPicker(null)} onSelect={(id,asset)=>{update(serviceId,id);if(asset)setSelectedAssets(currentAssets=>({...currentAssets,[serviceId]:asset}));setPicker(null);}}/>}</article>;
+    })}
+    {!error&&!services.length&&<p className="muted">No published services are available for the homepage.</p>}
+  </section>;
+}
 function newArrayItem(path, current) {
   const key = path.split('.').at(-1);
   if (current.length && typeof current[0] === 'object' && current[0]) return Object.fromEntries(Object.entries(current[0]).map(([name, value]) => [name, typeof value === 'boolean' ? false : typeof value === 'number' ? current.length : nullish(value)]));
@@ -297,7 +313,7 @@ function MediaModal({ onClose, onSelect }) {
   const load = useCallback(() => api(`/admin/media?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}${folder ? `&folder=${encodeURIComponent(folder)}` : ''}`).then(setData).catch(setError), [search, folder]); useEffect(() => { load(); }, [load]);
   async function upload() { if (!file) return; setBusy(true); setError(null); try { const form = new FormData(); form.append('file', file); form.append('folder', folder || 'media'); await api('/admin/media', { method: 'POST', body: form }); setFile(null); await load(); } catch (e) { setError(e); } finally { setBusy(false); } }
   const images=(data?.items||[]).filter(isImageAsset);
-  return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="media-modal" role="dialog" aria-modal="true" aria-labelledby="media-modal-title"><div className="panel-title"><div><p className="eyebrow">Media library</p><h2 id="media-modal-title">Choose an image</h2></div><button className="icon-button" aria-label="Close media picker" onClick={onClose}><X /></button></div><ErrorBox error={error} /><div className="media-toolbar"><div className="searchbox"><Search size={16} /><input placeholder="Search images" value={search} onChange={e => setSearch(e.target.value)} /></div><input aria-label="Folder filter" placeholder="Folder" value={folder} onChange={e => setFolder(e.target.value)} /></div><div className="media-grid picker-grid">{images.map(item => <button className="media-tile" key={item._id} onClick={() => onSelect(item._id)}><img src={item.url} alt={item.altText || item.name} /><span>{item.name}</span></button>)}</div>{data && !images.length && <p className="empty-state">No images match this filter.</p>}<div className="upload-row"><label className="button secondary"><Upload size={16} /> Upload image<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => setFile(e.target.files?.[0] || null)} /></label>{file && <span>{file.name}</span>}<button className="button primary" disabled={!file || busy} onClick={upload}>{busy ? 'Uploading…' : 'Upload'}</button></div></section></div>;
+  return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="media-modal" role="dialog" aria-modal="true" aria-labelledby="media-modal-title"><div className="panel-title"><div><p className="eyebrow">Media library</p><h2 id="media-modal-title">Choose an image</h2></div><button className="icon-button" aria-label="Close media picker" onClick={onClose}><X /></button></div><ErrorBox error={error} /><div className="media-toolbar"><div className="searchbox"><Search size={16} /><input placeholder="Search images" value={search} onChange={e => setSearch(e.target.value)} /></div><input aria-label="Folder filter" placeholder="Folder" value={folder} onChange={e => setFolder(e.target.value)} /></div><div className="media-grid picker-grid">{images.map(item => <button className="media-tile" key={item._id} onClick={() => onSelect(item._id,item)}><img src={item.url} alt={item.altText || item.name} /><span>{item.name}</span></button>)}</div>{data && !images.length && <p className="empty-state">No images match this filter.</p>}<div className="upload-row"><label className="button secondary"><Upload size={16} /> Upload image<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => setFile(e.target.files?.[0] || null)} /></label>{file && <span>{file.name}</span>}<button className="button primary" disabled={!file || busy} onClick={upload}>{busy ? 'Uploading…' : 'Upload'}</button></div></section></div>;
 }
 
 function MediaScreen() {

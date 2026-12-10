@@ -13,6 +13,7 @@ const pageCopy={
 };
 export const pages=pageSlugs.map(slug=>({slug,order:0,status:'Published',draft:null,published:pageCopy[slug],firstPublishedAt:null,seo:{...seo}}));
 export const homeContent={key:'home',status:'Published',draft:null,firstPublishedAt:null,published:{
+  serviceCardBackgrounds:{},
   hero:{label:'PROFESSIONAL SECURITY SERVICES | PUNE',headline:"Stand easy. We've got the door.",paragraph:'Discreet close protection and reliable event security across Pune and Maharashtra.',photo:null,photoStyle:'framed',modelMediaId:null,backgroundMediaId:null,modelSettings:{scale:1,rotationX:0,rotationY:0,rotationZ:0},infoCardTitle:'R.G. Bouncer & Bodyguard',infoCardText:'A considered approach to each security requirement.'},
   about:{heading:'Security is more than just presence.',paragraph:'Learn about our approach to security services and client enquiries.',tags:['Planning','Professionalism']},
   teamApproach:{heading:'Prepared. Present. Professional.',paragraph:'An introduction to the people and preparation behind each assignment.',photo:null},
