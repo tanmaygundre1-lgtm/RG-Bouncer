@@ -1,0 +1,23 @@
+# AWS deployment checklist
+
+1. **Place the application behind the edge.** Route requests through CloudFront → HTTPS Application Load Balancer → container on port 5000. Use a private subnet for the ECS Fargate service or EC2 container host. The ALB security group should accept HTTPS only from the CloudFront origin-facing managed prefix list. The container security group should accept TCP 5000 only from the ALB security group. Do not expose the container or ALB directly to arbitrary internet traffic.
+
+2. **Require CloudFront at the ALB.** Configure CloudFront to add a custom origin header such as `X-Origin-Verify` with a long random value stored in AWS Secrets Manager. On the ALB HTTPS listener, add a forwarding rule whose condition is `HTTP header X-Origin-Verify equals <secret>` and forward matching traffic to the target group. Set the listener's default action to a fixed 403 response. Merely sending the header is not protection: the ALB listener rule must verify it before forwarding.
+
+   To rotate the value, first add the new value to the ALB rule while retaining the old value, then update CloudFront to send the new value, verify traffic, and finally remove the old value from the ALB rule. Keep the ALB rule's allowed values limited to the currently active rotation values.
+
+3. **Configure CloudFront behaviors.**
+   - For `/api/v1/admin/*`, forward `Origin`, `Cookie`, and `x-csrf-token`; disable caching completely.
+   - For `/api/v1/public/*`, forward `Origin`, allow normal API methods, and cache GET responses for 60 seconds. Include pagination query parameters such as `page` and `limit` in the cache key for public events. Never cache POST requests such as `/api/v1/public/leads`.
+   - Cache versioned static assets for a long time. Do not apply that long TTL to HTML entry documents.
+   - Redirect `www` to the single canonical hostname used by `PUBLIC_SITE_URL`.
+
+4. **Keep secrets and database access private.** Store `MONGODB_URI`, `SESSION_SECRET`, `TOTP_ENCRYPTION_KEY`, Turnstile secret, Cloudinary credentials, SMTP credentials, and the CloudFront origin-header value in AWS Secrets Manager. Inject secrets at runtime using the ECS task role or an equivalent EC2 instance role; do not bake them into the image or user data. Put workloads in private subnets and allow-list the NAT gateway's Elastic IP address in MongoDB Atlas. Ensure the application's outbound dependencies are reachable through the approved egress path.
+
+5. **Configure AWS WAF on CloudFront.** Start managed and rate-based rules in Count mode for one week, review false positives, then change them to Block. Enable the managed Common Rule Set, Known Bad Inputs Rule Set, and IP Reputation list. Add IP-based rate rules for all requests (1,000 per 5 minutes), `/api/` (300 per 5 minutes), `POST /api/v1/public/leads` (10 per 5 minutes), and `POST /api/v1/admin/auth/login` (20 per 5 minutes). Add geo restrictions for `/admin` and `/api/v1/admin` using only the country allow-list approved for the business; do not assume a country list without approval.
+
+6. **Set health checks and alarms.** Configure container health checks and the ALB target-group health check to call `GET /api/v1/health`, which reports process liveness without querying MongoDB. Monitor `GET /api/v1/health/ready` separately for database readiness; alarm if it fails continuously for five minutes, but do not use it to restart a live container. Add CloudWatch alarms for ALB/CloudFront 5xx responses, WAF blocks, container/task restarts, CPU, and memory. Add an AWS Budgets alarm for the approved monthly spend.
+
+7. **Verify real client IP handling after deployment.** Set `TRUST_PROXY_HOPS` to the actual number of trusted proxies immediately in front of Express. After deployment, log in to the admin panel from a network whose public IP you know (for example, confirm it with a “what is my IP” site), then open `/api/v1/admin/diagnostics/network`. Confirm `req.ip` equals that public IP. If it shows a CloudFront or ALB address, adjust `TRUST_PROXY_HOPS` and test again. Do not assume `2`: ALB-only is normally `1`, CloudFront then ALB is normally `2`, and every additional proxy changes the count.
+
+8. **Complete an end-to-end release check.** Confirm the ALB rule rejects a request without the origin verification header, the CloudFront origin succeeds with it, the canonical hostname redirects correctly, admin cookies and CSRF requests work without caching, static and public cache TTLs are correct, `/health` remains healthy during a simulated database outage, and the `/ready` alarm fires when database readiness fails.

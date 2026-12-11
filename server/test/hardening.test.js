@@ -183,6 +183,15 @@ describe('production hardening',()=>{
     adminSpy.mockRestore();
   });
 
+  it('protects network diagnostics and reports the forwarded client IP and proxy configuration',async()=>{
+    const {app}=createTestApp();
+    await request(app).get('/api/v1/admin/diagnostics/network').expect(401);
+    await createAdmin();
+    const actor=await login(app);
+    const response=await actor.agent.get('/api/v1/admin/diagnostics/network').set('x-forwarded-for','198.51.100.27').expect(200);
+    expect(response.body).toEqual({ip:'198.51.100.27',ips:['198.51.100.27'],xForwardedFor:'198.51.100.27',trustProxyHops:1});
+  });
+
   it('caps in-flight requests at 200 and concurrent uploads at two',()=>{
     const createResponse=()=>{
       const res=new EventEmitter();

@@ -16,6 +16,8 @@ function audit(req,action,targetType,targetId,changedFields){return recordAudit(
 function pagedResult(items,total,page,limit){return {items,page,limit,total};}
 function slugPage(value){if(!['home','about','services','events','training','team','contact','get-a-quote','privacy'].includes(value))throw new HttpError(404,'Page not found');return value;}
 
+router.get('/diagnostics/network',(req,res)=>res.json({ip:req.ip,ips:req.ips,xForwardedFor:req.get('x-forwarded-for')??null,trustProxyHops:req.app.get('trust proxy')}));
+
 async function invalidateAdminSessions(req,adminId){
   const admin=await AdminUser.findById(adminId).select('+sessionIds');if(!admin)return;
   const ids=new Set(admin.sessionIds||[]);

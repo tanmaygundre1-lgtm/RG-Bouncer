@@ -47,7 +47,7 @@ Turnstile verification is required for public quote-form submissions in producti
 
 ## Local MongoDB SRV DNS troubleshooting
 
-If Node reports `ECONNREFUSED querySrv` for an Atlas `mongodb+srv://` URI, check the resolver Node is using with `node -p "require('node:dns').getServers()"`. On the affected Windows development environment, Node returned `127.0.0.1` although Windows DNS was configured to use `1.1.1.1` and `1.0.0.1`; there was no local DNS listener. Repair the local DNS forwarder or Node/system DNS configuration. A temporary development-only check can use the configured DNS addresses with `dns.setServers` before importing the server entry point. Do not add a public resolver override to application startup: production must use the resolver supplied by the AWS VPC.
+If Node reports `ECONNREFUSED querySrv` for an Atlas `mongodb+srv://` URI, check the resolver Node is using with `node -p "require('node:dns').getServers()"`. On Windows, the development launcher detects a loopback-only Node resolver and uses the DNS servers configured in Windows before importing the API. This fallback applies only to `NODE_ENV=development`; production uses the resolver supplied by the AWS VPC. Repair the local DNS forwarder or Windows DNS configuration if the fallback cannot find a usable server.
 
 ## HTTPS and cookies
 

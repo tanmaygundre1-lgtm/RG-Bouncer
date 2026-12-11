@@ -1,0 +1,16 @@
+.git
+.github
+.env
+.env.*
+**/node_modules
+**/coverage
+**/test
+**/tests
+**/*.test.*
+**/__tests__
+docs
+client/dist
+rg-redesign-kit
+*.log
+npm-debug.log*
+R.G. Bouncer security review and AWS hardening.md
