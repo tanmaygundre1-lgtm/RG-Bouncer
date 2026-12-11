@@ -17,32 +17,49 @@ function replace(value,media,key=''){
 }
 export async function resolveMediaReferences(input){
   const value=toPlain(input);const ids=new Set();collect(value,ids);let media=new Map();
-  if(ids.size){const assets=await MediaAsset.find({_id:{$in:[...ids]}}).select('_id url altText type').lean();media=new Map(assets.map(asset=>[String(asset._id),asset]));}
+  if(ids.size){const assets=await MediaAsset.find({_id:{$in:[...ids]}}).select('_id url altText type').maxTimeMS(5000).lean();media=new Map(assets.map(asset=>[String(asset._id),asset]));}
   return replace(value,media);
 }
 const version=(doc,seo)=>({id:String(doc._id),slug:doc.slug,order:doc.order,content:doc.published,...(seo?{seo:doc.seo}:{})});
 export async function homepageData(){
   const [home,homePage,services,events,faqs]=await Promise.all([
-    HomeContent.findOne({key:'home',status:'Published'}).lean(),Page.findOne({slug:'home',status:'Published'}).lean(),
-    Service.find({status:'Published'}).sort({order:1,createdAt:1}).limit(6).lean(),
-    Event.find({status:'Published'}).sort({'published.date':-1,createdAt:-1}).lean(),Faq.find({status:'Published'}).sort({order:1,createdAt:1}).lean()
+    HomeContent.findOne({key:'home',status:'Published'}).maxTimeMS(5000).lean(),Page.findOne({slug:'home',status:'Published'}).maxTimeMS(5000).lean(),
+    Service.find({status:'Published'}).sort({order:1,createdAt:1}).limit(6).maxTimeMS(5000).lean(),
+    Event.aggregate([
+      {$match:{status:'Published','published.gallery.showOnHome':true}},
+      {$unwind:'$published.gallery'},
+      {$match:{'published.gallery.showOnHome':true}},
+      {$sort:{'published.date':-1,'published.gallery.order':1}},
+      {$limit:8},
+      {$project:{_id:0,eventSlug:'$slug',eventTitle:'$published.title',eventDate:'$published.date',categoryId:'$published.categoryId',mediaId:'$published.gallery.mediaId',caption:'$published.gallery.caption',order:'$published.gallery.order'}}
+    ]).option({maxTimeMS:5000}),
+    Faq.find({status:'Published'}).sort({order:1,createdAt:1}).maxTimeMS(5000).lean()
   ]);
-  const gallery=[];
-  for(const event of events){for(const photo of event.published?.gallery||[]){if(photo.showOnHome){const categoryId=event.published?.categoryId;gallery.push({eventSlug:event.slug,eventTitle:event.published?.title,eventDate:event.published?.date,categoryId,mediaId:photo.mediaId,caption:photo.caption,order:photo.order});}}}
-  gallery.sort((a,b)=>new Date(b.eventDate||0)-new Date(a.eventDate||0)||a.order-b.order);const topGallery=gallery.slice(0,8);
-  const categoryIds=new Set(topGallery.map(photo=>String(photo.categoryId||'')).filter(Boolean));
-  const categories=categoryIds.size?await EventCategory.find({_id:{$in:[...categoryIds]}}).lean():[];const categoryMap=new Map(categories.map(c=>[String(c._id),{id:String(c._id),name:c.name,slug:c.slug}]));
-  const populatedGallery=topGallery.map(photo=>({...photo,category:categoryMap.get(String(photo.categoryId))||null}));
+  const categoryIds=new Set(events.map(photo=>String(photo.categoryId||'')).filter(Boolean));
+  const categories=categoryIds.size?await EventCategory.find({_id:{$in:[...categoryIds]}}).maxTimeMS(5000).lean():[];const categoryMap=new Map(categories.map(c=>[String(c._id),{id:String(c._id),name:c.name,slug:c.slug}]));
+  const populatedGallery=events.map(photo=>({...photo,category:categoryMap.get(String(photo.categoryId))||null}));
   const homepageServiceIds=new Set(services.map(item=>String(item._id)));
   const savedBackgrounds=home?.published?.serviceCardBackgrounds;
   const serviceCardBackgrounds=Object.fromEntries(Object.entries(savedBackgrounds&&typeof savedBackgrounds==='object'&&!Array.isArray(savedBackgrounds)?savedBackgrounds:{}).filter(([serviceId])=>homepageServiceIds.has(serviceId)));
   const content=home?.published?{...home.published,serviceCardBackgrounds}:null;
   return resolveMediaReferences({content,seo:homePage?.seo||null,services:services.map(item=>version(item)),gallery:populatedGallery,galleryCategories:[...new Map(populatedGallery.filter(x=>x.category).map(x=>[x.category.id,x.category])).values()],faqs:faqs.map(item=>({id:String(item._id),order:item.order,content:item.published}))});
 }
-export async function publicPage(slug){const page=await Page.findOne({slug,status:'Published'}).lean();if(!page)return null;return resolveMediaReferences({slug:page.slug,content:page.published,seo:page.seo});}
-export async function publicServices(slug){const query={status:'Published',...(slug?{slug}:{})};const docs=await Service.find(query).sort({order:1,createdAt:1}).lean();if(slug&&!docs.length)return null;const result=await resolveMediaReferences(docs.map(item=>version(item)));return slug?result[0]:result;}
-export async function publicEvents(slug){const query={status:'Published',...(slug?{slug}:{})};const docs=await Event.find(query).sort({'published.date':-1,createdAt:-1}).lean();if(slug&&!docs.length)return null;const ids=[...new Set(docs.map(item=>item.published?.categoryId).filter(Boolean).map(String))];const categories=ids.length?await EventCategory.find({_id:{$in:ids}}).lean():[];const categoryMap=new Map(categories.map(c=>[String(c._id),{id:String(c._id),name:c.name,slug:c.slug}]));const events=docs.map(item=>({...version(item),category:categoryMap.get(String(item.published?.categoryId))||null}));return resolveMediaReferences(slug?events[0]:{events,categories:[...categoryMap.values()]});}
-export async function publicTraining(){const docs=await TrainingModule.find({status:'Published'}).sort({order:1,createdAt:1}).lean();return resolveMediaReferences(docs.map(item=>version(item)));}
-export async function publicTeam(){const docs=await StaffProfile.find({status:'Published'}).sort({order:1,createdAt:1}).lean();return resolveMediaReferences(docs.map(item=>version(item)));}
-export async function publicFaqs(){const docs=await Faq.find({status:'Published'}).sort({order:1,createdAt:1}).lean();return docs.map(item=>({id:String(item._id),order:item.order,content:item.published}));}
-export async function publicSettings(){const settings=await SiteSettings.findOne({key:'main'}).lean();if(!settings)return null;const publicSettings={...settings};for(const field of ['enquiryAlertEmail','_id','__v','key','createdAt','updatedAt'])delete publicSettings[field];return resolveMediaReferences(publicSettings);}
+export async function publicPage(slug){const page=await Page.findOne({slug,status:'Published'}).maxTimeMS(5000).lean();if(!page)return null;return resolveMediaReferences({slug:page.slug,content:page.published,seo:page.seo});}
+export async function publicServices(slug){const query={status:'Published',...(slug?{slug}:{})};const docs=await Service.find(query).sort({order:1,createdAt:1}).maxTimeMS(5000).lean();if(slug&&!docs.length)return null;const result=await resolveMediaReferences(docs.map(item=>version(item)));return slug?result[0]:result;}
+export async function publicEvents(slug,{page=1,limit=12}={}){
+  const query={status:'Published',...(slug?{slug}:{})};
+  const docsQuery=Event.find(query).sort({'published.date':-1,createdAt:-1}).maxTimeMS(5000);
+  if(slug)docsQuery.limit(1);else docsQuery.skip((page-1)*limit).limit(limit);
+  const [docs,total]=await Promise.all([docsQuery.lean(),slug?Promise.resolve(null):Event.countDocuments(query).maxTimeMS(5000)]);
+  if(slug&&!docs.length)return null;
+  const ids=[...new Set(docs.map(item=>item.published?.categoryId).filter(Boolean).map(String))];
+  const categories=ids.length?await EventCategory.find({_id:{$in:ids}}).maxTimeMS(5000).lean():[];
+  const categoryMap=new Map(categories.map(c=>[String(c._id),{id:String(c._id),name:c.name,slug:c.slug}]));
+  const events=docs.map(item=>({...version(item),category:categoryMap.get(String(item.published?.categoryId))||null}));
+  if(slug)return resolveMediaReferences(events[0]);
+  return resolveMediaReferences({events,categories:[...categoryMap.values()],page,limit,total});
+}
+export async function publicTraining(){const docs=await TrainingModule.find({status:'Published'}).sort({order:1,createdAt:1}).maxTimeMS(5000).lean();return resolveMediaReferences(docs.map(item=>version(item)));}
+export async function publicTeam(){const docs=await StaffProfile.find({status:'Published'}).sort({order:1,createdAt:1}).maxTimeMS(5000).lean();return resolveMediaReferences(docs.map(item=>version(item)));}
+export async function publicFaqs(){const docs=await Faq.find({status:'Published'}).sort({order:1,createdAt:1}).maxTimeMS(5000).lean();return docs.map(item=>({id:String(item._id),order:item.order,content:item.published}));}
+export async function publicSettings(){const settings=await SiteSettings.findOne({key:'main'}).maxTimeMS(5000).lean();if(!settings)return null;const publicSettings={...settings};for(const field of ['enquiryAlertEmail','_id','__v','key','createdAt','updatedAt'])delete publicSettings[field];return resolveMediaReferences(publicSettings);}

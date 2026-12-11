@@ -13,8 +13,6 @@ export function prelaunchIssues(env,settings,contentRecords){
   const issues=[];
   if(env.NODE_ENV!=='production')issues.push('NODE_ENV must be production');
   if(isDefaultSecret(env.SESSION_SECRET)||env.SESSION_SECRET.length<32)issues.push('SESSION_SECRET is unset, too short, or still a sample value');
-  if(isDefaultSecret(env.FIRST_ADMIN_PASSWORD)||env.FIRST_ADMIN_PASSWORD.length<12)issues.push('FIRST_ADMIN_PASSWORD is unset or still a sample value');
-  if(/@(?:example\.com|example\.test)$/i.test(env.FIRST_ADMIN_EMAIL||''))issues.push('FIRST_ADMIN_EMAIL must be a real administrator address');
   if(!String(env.PUBLIC_SITE_URL||'').startsWith('https://')||/\.example\.(?:com|test)$/i.test(env.PUBLIC_SITE_URL||''))issues.push('PUBLIC_SITE_URL must be a real HTTPS hostname');
   if(/(?:localhost|127\.0\.0\.1)/i.test(env.MONGODB_URI||''))issues.push('MONGODB_URI must point to the production database');
   if(!env.CLOUDINARY_CLOUD_NAME||!env.CLOUDINARY_API_KEY||!env.CLOUDINARY_API_SECRET)issues.push('Cloudinary production credentials are incomplete');

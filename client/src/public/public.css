@@ -23,10 +23,37 @@
 .site-brand img{width:auto;max-width:190px;height:52px;object-fit:contain}
 .brand-shield{display:grid;place-items:center;width:48px;height:48px;background:var(--p-red);border-radius:14px;color:#fff;flex:none}
 .main-navigation{display:flex;align-items:center;gap:clamp(12px,1.55vw,24px)}
-.main-navigation>a{color:#f8eeee;text-decoration:none;font-size:.9375rem;font-weight:700;transition:color .2s ease}
+.main-navigation>a:not(.book-button){position:relative;padding-block:8px;color:#f8eeee;text-decoration:none;font-size:.9375rem;font-weight:700;transition:color .22s ease,transform .22s ease}
+.main-navigation>a:not(.book-button)::after{content:"";position:absolute;right:0;bottom:2px;left:0;height:2px;border-radius:2px;background:linear-gradient(90deg,#D62839,#FF8992);transform:scaleX(0);transform-origin:left;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 .main-navigation>a:hover,.main-navigation>a.current{color:#fff}
-.main-navigation .book-button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;background:var(--p-red);padding:0 19px;border-radius:8px;color:#fff;margin-left:4px;white-space:nowrap}
+.main-navigation .book-button{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;background:var(--p-red);padding:0 19px;border-radius:8px;color:#fff;margin-left:4px;white-space:nowrap;transition:transform .24s ease,background-color .24s ease,box-shadow .24s ease}
+.main-navigation .book-button::before{content:"";position:absolute;inset:-1px auto -1px -60%;z-index:0;width:42%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-20deg);transition:transform .55s ease}
+.main-navigation .book-button>span,.main-navigation .book-button>svg{position:relative;z-index:1}
+.main-navigation .book-button svg{transition:transform .24s ease}
 .mobile-menu-toggle{display:none;border:1px solid #ffffff80;color:#fff;background:transparent;border-radius:8px;width:48px;height:48px;place-items:center}
+.mobile-menu-toggle svg{transition:transform .25s ease}
+.mobile-menu-toggle[aria-expanded="true"] svg{transform:rotate(90deg)}
+@media(hover:hover) and (pointer:fine){
+  .main-navigation>a:not(.book-button):hover,.main-navigation>a:not(.book-button):focus-visible{transform:translateY(-2px)}
+  .main-navigation>a:not(.book-button):hover::after,.main-navigation>a:not(.book-button).current::after,.main-navigation>a:not(.book-button):focus-visible::after{transform:scaleX(1)}
+  .main-navigation .book-button:hover,.main-navigation .book-button:focus-visible{transform:translateY(-2px);background:#E8394A;box-shadow:0 8px 22px rgba(214,40,57,.35)}
+  .main-navigation .book-button:hover::before,.main-navigation .book-button:focus-visible::before{transform:translateX(450%) skewX(-20deg)}
+  .main-navigation .book-button:hover svg,.main-navigation .book-button:focus-visible svg{transform:translate(3px,-2px)}
+}
+@keyframes mobile-nav-panel-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mobile-nav-link-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:900px){
+  .main-navigation.navigation-open{animation:mobile-nav-panel-in .3s ease both}
+  .main-navigation.navigation-open>a{animation:mobile-nav-link-in .38s cubic-bezier(.2,.8,.2,1) both}
+  .main-navigation.navigation-open>a:nth-child(1){animation-delay:.03s}
+  .main-navigation.navigation-open>a:nth-child(2){animation-delay:.07s}
+  .main-navigation.navigation-open>a:nth-child(3){animation-delay:.11s}
+  .main-navigation.navigation-open>a:nth-child(4){animation-delay:.15s}
+  .main-navigation.navigation-open>a:nth-child(5){animation-delay:.19s}
+  .main-navigation.navigation-open>a:nth-child(6){animation-delay:.23s}
+  .main-navigation.navigation-open>a:nth-child(7){animation-delay:.27s}
+  .main-navigation.navigation-open>a:nth-child(8){animation-delay:.31s}
+}
 .draft-banner{position:sticky;top:0;z-index:40;min-height:44px;padding:8px 20px;background:#fff0d8;color:#714b08;display:flex;justify-content:center;align-items:center;gap:10px;font-size:.9375rem;font-weight:800}
 .draft-banner span{font-weight:600;color:#62533b}
 .home-main{overflow:clip}

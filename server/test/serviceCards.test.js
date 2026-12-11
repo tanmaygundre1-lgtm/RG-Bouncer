@@ -1,7 +1,8 @@
 import { beforeEach,describe,it,expect,vi } from 'vitest';
 import request from 'supertest';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import session from 'express-session';
+import { RateLimiterMemory } from 'rate-limiter-flexible';
 import { createApp } from '../src/app.js';
 import { AdminUser,HomeContent,MediaAsset,Page,Service } from '../src/models/index.js';
 import { homeContent,services } from '../src/services/seedData.js';
@@ -12,7 +13,7 @@ import { migrateHomeServiceCardBackgrounds } from '../scripts/migrate-home-servi
 const env={NODE_ENV:'test',SESSION_SECRET:'test-secret-that-is-long-enough-for-validation',SESSION_MAX_AGE_MS:3600000,MONGODB_URI:process.env.MONGODB_URI,PUBLIC_SITE_URL:'http://localhost:5173'};
 const origin={Origin:env.PUBLIC_SITE_URL};
 const provider={destroy:vi.fn(async()=> 'ok')};
-const app=createApp({env,store:new session.MemoryStore(),mediaProvider:provider});
+const app=createApp({env,store:new session.MemoryStore(),mediaProvider:provider,rateLimitOptions:{limiterClass:RateLimiterMemory}});
 async function admin(){return AdminUser.create({name:'Admin',email:'admin@example.com',passwordHash:await bcrypt.hash('correct-horse-battery',4)});}
 async function actor(){const user=await admin(),agent=request.agent(app),response=await agent.post('/api/v1/admin/auth/login').set(origin).send({email:user.email,password:'correct-horse-battery'}).expect(200);return {agent,csrf:response.body.csrfToken};}
 beforeEach(()=>provider.destroy.mockClear());

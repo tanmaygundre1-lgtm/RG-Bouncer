@@ -2,12 +2,13 @@ import {describe,it,expect} from 'vitest';
 import request from 'supertest';
 import session from 'express-session';
 import {createApp} from '../src/app.js';
+import { RateLimiterMemory } from 'rate-limiter-flexible';
 import {Event,HomeContent,Page,Service,SiteSettings} from '../src/models/index.js';
 import {injectSeo,publicRobots} from '../src/services/publicSeo.js';
 import {prelaunchIssues} from '../src/services/prelaunch.js';
 
 const env={NODE_ENV:'production',PORT:5000,MONGODB_URI:process.env.MONGODB_URI,SESSION_SECRET:process.env.SESSION_SECRET,SESSION_MAX_AGE_MS:3600000,PUBLIC_SITE_URL:'https://example.test',CLOUDINARY_CLOUD_NAME:'',CLOUDINARY_API_KEY:'',CLOUDINARY_API_SECRET:'',SMTP_HOST:'smtp.example.test',SMTP_PORT:587,SMTP_SECURE:false,SMTP_USER:'',SMTP_PASS:'',SMTP_FROM:'alerts@example.test',FIRST_ADMIN_NAME:'Test',FIRST_ADMIN_EMAIL:'test@example.test',FIRST_ADMIN_PASSWORD:'a-long-password-for-test'};
-const appForSeo=()=>createApp({env,store:new session.MemoryStore(),documentHtml:'<!doctype html><html><head><title></title></head><body><div id="root"></div></body></html>'});
+const appForSeo=()=>createApp({env,store:new session.MemoryStore(),documentHtml:'<!doctype html><html><head><title></title></head><body><div id="root"></div></body></html>',rateLimitOptions:{limiterClass:RateLimiterMemory}});
 
 describe('public document metadata',()=>{
   it('escapes metadata and inserts canonical sharing tags without replacing the app shell',()=>{
@@ -67,5 +68,7 @@ describe('public document metadata',()=>{
     expect(issues.join(' ')).toContain('placeholder text');expect(issues.join(' ')).toContain('enquiryAlertEmail');expect(issues.join(' ')).toContain('Cloudinary');
     const ready={...env,MONGODB_URI:'mongodb+srv://app:secret@cluster.rg.test/db',PUBLIC_SITE_URL:'https://rg.test',SESSION_SECRET:'random-session-value-longer-than-thirty-two-characters',FIRST_ADMIN_EMAIL:'admin@rg.test',FIRST_ADMIN_PASSWORD:'another-strong-production-password',CLOUDINARY_CLOUD_NAME:'rg-live',CLOUDINARY_API_KEY:'live-key',CLOUDINARY_API_SECRET:'live-secret',SMTP_HOST:'smtp.rg.test',SMTP_FROM:'alerts@rg.test'};
     expect(prelaunchIssues(ready,{enquiryAlertEmail:'alerts@rg.test'},[{published:{paragraph:'A neutral published introduction.'}}])).toEqual([]);
+    const runtime={...ready,FIRST_ADMIN_NAME:undefined,FIRST_ADMIN_EMAIL:undefined,FIRST_ADMIN_PASSWORD:undefined};
+    expect(prelaunchIssues(runtime,{enquiryAlertEmail:'alerts@rg.test'},[{published:{paragraph:'A neutral published introduction.'}}])).toEqual([]);
   });
 });

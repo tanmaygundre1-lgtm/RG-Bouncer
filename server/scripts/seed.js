@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { loadEnv } from '../src/config/env.js';
 import { AdminUser, HomeContent, Page, Service, EventCategory, Faq, SiteSettings, Counter } from '../src/models/index.js';
 import { pages,homeContent,services,categories,faqs } from '../src/services/seedData.js';
 export async function runSeed(env=loadEnv()) {
+  if(!env.FIRST_ADMIN_NAME||!env.FIRST_ADMIN_EMAIL||!env.FIRST_ADMIN_PASSWORD)throw new Error('FIRST_ADMIN_NAME, FIRST_ADMIN_EMAIL and FIRST_ADMIN_PASSWORD are required to seed the first admin');
   const passwordHash=await bcrypt.hash(env.FIRST_ADMIN_PASSWORD,12);
   await AdminUser.updateOne({email:env.FIRST_ADMIN_EMAIL.toLowerCase()},{ $setOnInsert:{name:env.FIRST_ADMIN_NAME,email:env.FIRST_ADMIN_EMAIL.toLowerCase(),passwordHash,active:true}},{upsert:true});
   for(const data of pages) await Page.updateOne({slug:data.slug},{$setOnInsert:{...data,firstPublishedAt:new Date()}},{upsert:true});

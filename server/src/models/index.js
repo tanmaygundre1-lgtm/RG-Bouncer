@@ -15,7 +15,7 @@ const define = (name, fields, extra = {}) => {
   return mongoose.model(name, schema);
 };
 
-export const AdminUser = define('AdminUser', { name: { type:String, required:true, trim:true }, email: { type:String, required:true, lowercase:true, trim:true, unique:true, index:true }, passwordHash: { type:String, required:true, select:false }, active: { type:Boolean, default:true, index:true }, sessionIds:{type:[String],default:[],select:false}, lastLogin: Date });
+export const AdminUser = define('AdminUser', { name: { type:String, required:true, trim:true }, email: { type:String, required:true, lowercase:true, trim:true, unique:true, index:true }, passwordHash: { type:String, required:true, select:false }, active: { type:Boolean, default:true, index:true }, totpSecretEncrypted:{type:String,default:null,select:false},totpEnabled:{type:Boolean,default:false},recoveryCodeHashes:{type:[String],default:[],select:false},totpLastUsedStep:{type:Number,default:-1,select:false},sessionIds:{type:[String],default:[],select:false}, lastLogin: Date });
 export const HomeContent = define('HomeContent', { ...draftContent({}), key: { type:String, default:'home', unique:true, immutable:true } });
 export const Page = define('Page', { ...draftContent({}), slug: slugUnique, order:{type:Number,default:0,index:true}, seo: { type:seoSchema, default:()=>({}) } });
 export const Service = define('Service', { ...draftContent({}), slug:slugUnique, order:{type:Number,default:0,index:true} }, { indexes:[[{status:1,order:1,createdAt:1}]] });

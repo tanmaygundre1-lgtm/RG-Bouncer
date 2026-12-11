@@ -8,11 +8,17 @@ import { recordAudit } from '../services/audit.js';
 import { createCloudinaryProvider } from '../services/cloudinary.js';
 import { findMediaUsage } from '../services/mediaUsage.js';
 import { asyncRoute,HttpError } from '../utils/httpError.js';
+import { createSemaphore } from '../middleware/requestGuards.js';
 
 const router=Router();
 const MAX_IMAGE_BYTES=5*1024*1024;
 const MAX_LARGE_FILE_BYTES=50*1024*1024;
 const MAX_REQUEST_BYTES=60*1024*1024;
+const uploadSemaphore=createSemaphore(2);
+const uploadTimeout=(req,res,next)=>{
+  req.setTimeout(120000,()=>{if(!res.headersSent)res.status(408).json({error:'Upload request timed out'});else res.destroy();});
+  next();
+};
 
 const imageMime=buffer=>{
   if(buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff)return 'image/jpeg';
@@ -112,7 +118,7 @@ router.get('/',asyncRoute(async(req,res)=>{
   const [items,total]=await Promise.all([MediaAsset.find(query).sort({createdAt:-1}).skip((page-1)*limit).limit(limit).lean(),MediaAsset.countDocuments(query)]);
   res.json({items,page,limit,total});
 }));
-router.post('/',asyncRoute(async(req,res)=>{
+router.post('/',uploadSemaphore,uploadTimeout,asyncRoute(async(req,res)=>{
   const data=await multipart(req),provider=providerFrom(req),uploads=[];
   let persisted=false;
   try{

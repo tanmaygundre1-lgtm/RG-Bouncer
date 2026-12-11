@@ -6,7 +6,9 @@ Use the root `.env.example` as a key list, then create a private production `.en
 
 - `NODE_ENV=production`, the listening `PORT`, and `PUBLIC_SITE_URL=https://…`.
 - A production MongoDB Atlas `MONGODB_URI` restricted to the application network/user, and a randomly generated `SESSION_SECRET` of at least 32 characters.
-- A unique `FIRST_ADMIN_NAME`, real `FIRST_ADMIN_EMAIL`, and strong `FIRST_ADMIN_PASSWORD`. Run `npm run admin:reset -- email@example.com "Admin Name" "new-long-password"` if access needs recovery.
+- `TOTP_ENCRYPTION_KEY`, generated as a base64-encoded 32-byte key for each environment (for example, `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`). Keep it stable and backed up securely; changing it makes existing TOTP secrets unreadable.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` from the Cloudflare Turnstile widget configured for the production hostname.
+- A unique `FIRST_ADMIN_NAME`, real `FIRST_ADMIN_EMAIL`, and strong `FIRST_ADMIN_PASSWORD` when seeding the first admin. These values are not needed by the running application after seeding. Run `npm run admin:reset -- email@example.com "Admin Name" "new-long-password"` if access needs recovery.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` for uploads.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`/`SMTP_PASS` when required by the relay, and `SMTP_FROM` for enquiry alerts.
 
@@ -25,9 +27,27 @@ npm run prelaunch
 npm start -w server
 ```
 
-The build creates `client/dist`; in production Express serves that build and injects route metadata. Run the server behind one trusted TLS reverse proxy. `trust proxy` is set to one hop in production so secure cookies and client IP limits use the forwarded connection details. Change the hop count in `server/src/app.js` if the production topology differs. Keep MongoDB, the session store and SMTP credentials private; expose only HTTPS web traffic.
+The build creates `client/dist`; in production Express serves that build and injects route metadata. Run the server behind trusted TLS proxies and configure `TRUST_PROXY_HOPS` to match the exact number of proxies before Express: `1` for an ALB directly in front of the app, or `2` for CloudFront followed by an ALB. In production the default is `1`; in development and tests it is `0`. This setting controls Express client-IP detection and secure-cookie proxy behavior. Keep MongoDB, the session store and SMTP credentials private; expose only HTTPS web traffic.
 
 Helmet adds CSP and standard browser security headers. The policy permits same-origin application code, Cloudinary image/connect endpoints, Google Fonts, and Google Maps frames. If an approved map provider changes, update the CSP deliberately and cover it with a header test.
+
+## Admin two-factor sign-in and Turnstile
+
+After deploying the keys, sign in and open Admin → Contact & settings → **Set up two-factor sign-in**. Scan the QR code with an authenticator app, confirm with a current six-digit code, and store the one-time recovery codes somewhere secure. The codes are shown only once. Do not copy the encryption key or recovery codes into activity logs or tickets.
+
+For a lost device, run the recovery utility directly on the application server, using the admin account email:
+
+```sh
+npm run admin:disable-2fa -- admin@example.com
+```
+
+The admin can then sign in with their password and enroll a new authenticator. This command connects to the configured MongoDB database and is not an API endpoint; restrict shell access to trusted operators.
+
+Turnstile verification is required for public quote-form submissions in production. The quote form loads Cloudflare's widget only when the form is mounted. The form's WhatsApp action continues to open WhatsApp and save its enquiry in the background without requiring a Turnstile token.
+
+## Local MongoDB SRV DNS troubleshooting
+
+If Node reports `ECONNREFUSED querySrv` for an Atlas `mongodb+srv://` URI, check the resolver Node is using with `node -p "require('node:dns').getServers()"`. On the affected Windows development environment, Node returned `127.0.0.1` although Windows DNS was configured to use `1.1.1.1` and `1.0.0.1`; there was no local DNS listener. Repair the local DNS forwarder or Node/system DNS configuration. A temporary development-only check can use the configured DNS addresses with `dns.setServers` before importing the server entry point. Do not add a public resolver override to application startup: production must use the resolver supplied by the AWS VPC.
 
 ## HTTPS and cookies
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Instagram, MapPin, Menu, Phone, Shield, ShieldCheck, Users, X } from 'lucide-react';
 import { api } from '../admin/api.js';
@@ -94,7 +94,7 @@ function usePageData(slug) { return usePublicData(`/public/pages/${slug}`, `/adm
 
 function Header({ settings }) {
   const [open, setOpen] = useState(false); const location = useLocation(); useEffect(() => setOpen(false), [location.pathname]);
-  return <header className="site-header"><div className="header-inner"><Link to="/" className="site-brand" aria-label={settings?.businessName || 'Home'}>{settings?.logoMediaId?.url ? <img src={cloudinarySize(settings.logoMediaId.url, 260)} alt={settings.businessName || ''} /> : <span className="brand-shield"><BrandMark /></span>}<span>{settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span></Link>{settings?.phone1&&<a className="header-call" href={telUrl(settings.phone1)}><Phone size={17}/>Call</a>}<button className="mobile-menu-toggle" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close navigation' : 'Open navigation'}>{open ? <X /> : <Menu />}</button><nav className={`main-navigation ${open ? 'navigation-open' : ''}`} aria-label="Main navigation">{navigation.map(([name, href]) => <Link key={href} className={location.pathname === href ? 'current' : ''} to={href}>{name}</Link>)}<Link className="book-button" to="/get-a-quote">Book Security <ArrowUpRight size={15} /></Link></nav></div></header>;
+  return <header className="site-header"><div className="header-inner"><Link to="/" className="site-brand" aria-label={settings?.businessName || 'Home'}>{settings?.logoMediaId?.url ? <img src={cloudinarySize(settings.logoMediaId.url, 260)} alt={settings.businessName || ''} /> : <span className="brand-shield"><BrandMark /></span>}<span>{settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span></Link>{settings?.phone1&&<a className="header-call" href={telUrl(settings.phone1)}><Phone size={17}/>Call</a>}<button className="mobile-menu-toggle" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close navigation' : 'Open navigation'}>{open ? <X /> : <Menu />}</button><nav className={`main-navigation ${open ? 'navigation-open' : ''}`} aria-label="Main navigation">{navigation.map(([name, href]) => <Link key={href} className={location.pathname === href ? 'current' : ''} to={href} aria-current={location.pathname === href ? 'page' : undefined}>{name}</Link>)}<Link className="book-button" to="/get-a-quote"><span>Book Security</span> <ArrowUpRight size={15} /></Link></nav></div></header>;
 }
 function Footer({ settings, services }) {
   const links = settings?.socialLinks || {}; return <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><Link to="/" className="footer-logo"><BrandMark /><span className="footer-name">{settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span></Link><p>Security enquiries and service information.</p>{Object.entries(links).filter(([, url]) => typeof url === 'string' && url).map(([name, url]) => <a className="social-link" href={url} key={name} target="_blank" rel="noreferrer"><Instagram size={18} />{name}</a>)}</div><div><h2>Navigation</h2><ul>{navigation.slice(1).map(([name, href]) => <li key={href}><Link to={href}>{name}</Link></li>)}</ul></div><div><h2>Services</h2><ul>{(services || []).slice(0, 4).map(item => <li key={item.slug}><Link to={`/services/${item.slug}`}>{item.content?.title}</Link></li>)}</ul>{!services?.length && <Link to="/services">View services</Link>}</div><div><h2>Location & contact</h2><address>{settings?.address && <span><MapPin size={18} />{settings.address}</span>}{settings?.phone1 && <a href={telUrl(settings.phone1)}><Phone size={18} />{settings.phone1}</a>}{settings?.phone2 && <a href={telUrl(settings.phone2)}><Phone size={18} />{settings.phone2}</a>}{settings?.email && <a href={`mailto:${settings.email}`}>{settings.email}</a>}{settings?.phone1 && <a className="button button-red footer-call" href={telUrl(settings.phone1)}><Phone size={18}/>Call</a>}</address></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span><Link to="/privacy">Privacy policy</Link></div></footer>;
@@ -162,15 +162,18 @@ function telUrl(number) { return `tel:${String(number || '').replace(/[^\d+]/g, 
 function formatHours(hours) { return Object.entries(hours||{}).flatMap(([day,value])=>{if(!value)return[];if(typeof value==='string')return[[day,value]];if(typeof value==='object')return[[day,[value.open,value.close].filter(Boolean).join(' – ')||Object.values(value).filter(x=>typeof x==='string').join(' – ')]];return[];}).filter(([,value])=>value); }
 export function QuoteForm({ services, privacy, settings = {}, source = 'contact_page' }) {
   const formRef = useRef(null);
+  const widgetRef = useRef(null);
   const [state,setState]=useState('idle'); const [error,setError]=useState(''); const [busy,setBusy]=useState(false);
-  function payload(form,channel) { const fields=new FormData(form); return {name:fields.get('name'),phone:fields.get('phone'),serviceId:fields.get('serviceId'),location:fields.get('location'),details:fields.get('details'),source,channel,website:fields.get('website')}; }
+  const [turnstileToken,setTurnstileToken]=useState('');
+  const onTurnstileToken=useCallback(value=>setTurnstileToken(value),[]);
+  function payload(form,channel) { const fields=new FormData(form); return {name:fields.get('name'),phone:fields.get('phone'),serviceId:fields.get('serviceId'),location:fields.get('location'),details:fields.get('details'),source,channel,website:fields.get('website'),...(channel==='form'?{turnstileToken}:{})}; }
   async function submit(event) {
     event.preventDefault(); const form=event.currentTarget;setError('');setState('idle');setBusy(true);
     if(!validLeadPhone(form.elements.phone.value)){form.elements.phone.setCustomValidity('Enter a valid Indian mobile or international phone number.');form.elements.phone.reportValidity();setBusy(false);return;}
     form.elements.phone.setCustomValidity('');
     try { await api('/public/leads',{method:'POST',body:JSON.stringify(payload(form,'form'))});setState('success');form.reset(); }
     catch(err) { if(err.status===429)setError(`We cannot accept another form submission right now. Please call ${settings.phone1||settings.phone2||'us'} or use WhatsApp${settings.whatsappNumber?` at ${settings.whatsappNumber}`:''}.`);else setError(err.message||'Your request could not be sent. Please try again.'); }
-    finally {setBusy(false);}
+    finally {if(widgetRef.current!==null)window.turnstile?.reset(widgetRef.current);setTurnstileToken('');setBusy(false);}
   }
   function sendWhatsApp() {
     const form = formRef.current;
@@ -183,7 +186,32 @@ export function QuoteForm({ services, privacy, settings = {}, source = 'contact_
     if (settings.whatsappNumber) window.open(whatsappUrl(settings.whatsappNumber, message), '_blank', 'noopener,noreferrer');
     void api('/public/leads',{method:'POST',body:JSON.stringify(payload(form,'whatsapp')),keepalive:true}).catch(()=>{});
   }
-  return <form ref={formRef} className="quote-form" onSubmit={submit}><label>Your Name<input name="name" autoComplete="name" required maxLength="120" /></label><label>Contact Number<input name="phone" type="tel" autoComplete="tel" required maxLength="40" onInput={event=>event.currentTarget.setCustomValidity('')} /></label><label>Service Category<select name="serviceId" required defaultValue=""><option value="" disabled>Select a service</option>{services.map(service => <option value={service.id} key={service.id}>{service.content?.title}</option>)}</select></label><label>Event Location<input name="location" autoComplete="address-level2" required maxLength="250" /></label><label className="form-wide">Services needed and number of guards<textarea name="details" rows="3" maxLength="4000" placeholder="Share any additional details" /></label><label className="spam-trap" aria-hidden="true" tabIndex="-1">Website<input name="website" tabIndex="-1" autoComplete="off" /></label>{privacy && <p className="privacy-note">Information submitted will be handled in line with our <Link to="/privacy">privacy policy</Link>.</p>}<div className="form-buttons"><button className="button button-red" type="submit" disabled={busy}>{busy?'Sending…':'Request a Free Quote'} <ArrowRight size={15} /></button>{settings.whatsappNumber&&<button className="button button-outline-dark" type="button" onClick={sendWhatsApp}>Send via WhatsApp <ArrowUpRight size={15} /></button>}</div>{state==='success'&&<p role="status" className="form-status">Thank you. Your enquiry has been received.</p>}{error&&<p role="alert" className="form-error">{error}</p>}</form>;
+  return <form ref={formRef} className="quote-form" onSubmit={submit}><label>Your Name<input name="name" autoComplete="name" required maxLength="120" /></label><label>Contact Number<input name="phone" type="tel" autoComplete="tel" required maxLength="40" onInput={event=>event.currentTarget.setCustomValidity('')} /></label><label>Service Category<select name="serviceId" required defaultValue=""><option value="" disabled>Select a service</option>{services.map(service => <option value={service.id} key={service.id}>{service.content?.title}</option>)}</select></label><label>Event Location<input name="location" autoComplete="address-level2" required maxLength="250" /></label><label className="form-wide">Services needed and number of guards<textarea name="details" rows="3" maxLength="4000" placeholder="Share any additional details" /></label><label className="spam-trap" aria-hidden="true" tabIndex="-1">Website<input name="website" tabIndex="-1" autoComplete="off" /></label>{settings.turnstileSiteKey&&<TurnstileWidget siteKey={settings.turnstileSiteKey} onToken={onTurnstileToken} widgetRef={widgetRef}/ >}{privacy && <p className="privacy-note">Information submitted will be handled in line with our <Link to="/privacy">privacy policy</Link>.</p>}<div className="form-buttons"><button className="button button-red" type="submit" disabled={busy}>{busy?'Sending…':'Request a Free Quote'} <ArrowRight size={15} /></button>{settings.whatsappNumber&&<button className="button button-outline-dark" type="button" onClick={sendWhatsApp}>Send via WhatsApp <ArrowUpRight size={15} /></button>}</div>{state==='success'&&<p role="status" className="form-status">Thank you. Your enquiry has been received.</p>}{error&&<p role="alert" className="form-error">{error}</p>}</form>;
+}
+function TurnstileWidget({siteKey,onToken,widgetRef}) {
+  const containerRef=useRef(null);
+  useEffect(()=>{
+    let active=true;
+    let script=document.querySelector('script[data-turnstile-widget]');
+    const created=!script;
+    if(!script){script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;script.dataset.turnstileWidget='true';}
+    const render=()=>{
+      if(!active||!window.turnstile||!containerRef.current||widgetRef.current!==null)return;
+      widgetRef.current=window.turnstile.render(containerRef.current,{sitekey:siteKey,callback:onToken,'expired-callback':()=>onToken(''),'error-callback':()=>onToken('')});
+    };
+    script.addEventListener('load',render);
+    if(window.turnstile)render();
+    if(created)document.head.append(script);
+    return()=>{
+      active=false;
+      script.removeEventListener('load',render);
+      if(widgetRef.current!==null&&window.turnstile)window.turnstile.remove(widgetRef.current);
+      widgetRef.current=null;
+      onToken('');
+      if(created)script.remove();
+    };
+  },[siteKey,onToken,widgetRef]);
+  return <div ref={containerRef} className="form-wide" aria-label="Human verification"/>;
 }
 function validLeadPhone(value){const normalized=String(value||'').replace(/[\s().-]/g,'');return /^(?:[6-9]\d{9}|\+[1-9]\d{7,14})$/.test(normalized);}
 

@@ -67,18 +67,23 @@ function useMediaItems() {
 }
 
 function Login({ onLogin }) {
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [code, setCode] = useState(''); const [twoFactorRequired, setTwoFactorRequired] = useState(false); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError('');
-    try { const data = await api('/admin/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); setCsrfToken(data.csrfToken); onLogin(data.admin); }
+    try { const data = await api('/admin/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); if (data.twoFactorRequired) { setTwoFactorRequired(true); setPassword(''); return; } setCsrfToken(data.csrfToken); onLogin(data.admin); }
     catch (err) { setError(err.message); } finally { setBusy(false); }
   }
-  return <main className="login-shell"><section className="login-card"><div className="brand-mark"><BrandMark /></div><p className="eyebrow">R.G. BOUNCER & BODYGUARD</p><h1>Admin sign in</h1><p className="muted">Use your administrator account to manage website content.</p><ErrorBox error={error} />
-    <form onSubmit={submit} className="stack"><label>Email<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label><button className="button primary full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form>
+  async function verify(event) {
+    event.preventDefault(); setBusy(true); setError('');
+    try { const data = await api('/admin/auth/login/verify', { method: 'POST', body: JSON.stringify({ code }) }); setCsrfToken(data.csrfToken); onLogin(data.admin); }
+    catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  return <main className="login-shell"><section className="login-card"><div className="brand-mark"><BrandMark /></div><p className="eyebrow">R.G. BOUNCER & BODYGUARD</p><h1>Admin sign in</h1><p className="muted">{twoFactorRequired?'Enter an authenticator code or an unused recovery code.':'Use your administrator account to manage website content.'}</p><ErrorBox error={error} />
+    {twoFactorRequired?<form onSubmit={verify} className="stack"><label>Verification code<input type="text" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)} required /></label><button className="button primary full" disabled={busy}>{busy?'Verifying…':'Verify and sign in'}</button></form>:<form onSubmit={submit} className="stack"><label>Email<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label><button className="button primary full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form>}
   </section></main>;
 }
 
-function Shell({ admin, onLogout }) {
+function Shell({ admin, onLogout, onTotpEnabled }) {
   const location = useLocation(); const [navOpen, setNavOpen] = useState(false);
   const title = navItems.find(([, href]) => href === location.pathname)?.[0] || 'Content editor';
   return <div className="admin-shell">
@@ -89,7 +94,7 @@ function Shell({ admin, onLogout }) {
     </aside>
     {navOpen && <button aria-label="Close menu" className="nav-scrim" onClick={() => setNavOpen(false)} />}
     <div className="workspace"><header className="topbar"><button className="icon-button menu-toggle" aria-label="Open menu" onClick={() => setNavOpen(!navOpen)}><Menu /></button><div><span className="top-crumb">Admin /</span> <strong>{title}</strong></div><span className="top-user">{admin.name}</span></header>
-      <main className="screen"><Routes>
+      <main className="screen">{!admin.totpEnabled&&<div className="notice" role="status">Two-factor sign-in is off</div>}<Routes>
         <Route path="" element={<Dashboard />} /><Route path="dashboard" element={<Dashboard />} />
         <Route path="enquiries" element={<Enquiries />} />
         <Route path="homepage" element={<FixedEditor kind="homepage" />} />
@@ -99,7 +104,7 @@ function Shell({ admin, onLogout }) {
         <Route path="training" element={<TrainingScreen />} /><Route path="training/:id" element={<ContentManager type="training" />} />
         <Route path="team" element={<TeamScreen />} /><Route path="team/:id" element={<ContentManager type="team" />} />
         <Route path="media" element={<MediaScreen />} /><Route path="faqs" element={<ContentManager type="faqs" />} /><Route path="faqs/:id" element={<ContentManager type="faqs" />} />
-        <Route path="settings" element={<SettingsScreen />} /><Route path="seo" element={<SeoScreen />} /><Route path="users" element={<UsersScreen />} /><Route path="activity-logs" element={<LogsScreen />} />
+        <Route path="settings" element={<SettingsScreen onTotpEnabled={onTotpEnabled} totpEnabled={admin.totpEnabled} />} /><Route path="seo" element={<SeoScreen />} /><Route path="users" element={<UsersScreen currentAdminId={admin.id} />} /><Route path="activity-logs" element={<LogsScreen />} />
         <Route path="*" element={<section className="panel"><h1>Page not found</h1><Link to="/admin/dashboard">Return to dashboard</Link></section>} />
       </Routes></main>
     </div>
@@ -112,7 +117,7 @@ export default function AdminApp() {
   async function logout() { try { await api('/admin/auth/logout', { method: 'POST' }); } catch (error) { setAuthError(error.message); } setCsrfToken(null); setAdmin(null); navigate('/admin', { replace: true }); }
   if (checking) return <div className="auth-loading"><div className="spinner" />Checking admin session…</div>;
   if (!admin) return <><Login onLogin={setAdmin} />{authError && <div className="floating-error"><ErrorBox error={authError} /></div>}</>;
-  return <Shell admin={admin} onLogout={logout} />;
+  return <Shell admin={admin} onLogout={logout} onTotpEnabled={()=>setAdmin(current=>({...current,totpEnabled:true}))} />;
 }
 
 function Heading({ eyebrow, title, description, actions }) { return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="muted">{description}</p>}</div>{actions && <div className="heading-actions">{actions}</div>}</div>; }
@@ -329,11 +334,18 @@ function MediaScreen() {
   </>;
 }
 
-function SettingsScreen() {
+function SettingsScreen({onTotpEnabled,totpEnabled}) {
   const [data, setData] = useState(null); const [value, setValue] = useState({}); const [baseline, setBaseline] = useState(''); const [error, setError] = useState(null); const [busy, setBusy] = useState(false); const [toast, setToast] = useToast(); const mediaItems = useMediaItems(); const dirty = JSON.stringify(value) !== baseline; useDirtyGuard(dirty);
   useEffect(() => { api('/admin/settings').then(d => { setData(d); const copy = { ...d }; delete copy._id; delete copy.__v; delete copy.key; delete copy.createdAt; delete copy.updatedAt; setValue(copy); setBaseline(JSON.stringify(copy)); }).catch(setError); }, []);
   async function save() { setBusy(true); try { const result = await api('/admin/settings', { method: 'PUT', body: JSON.stringify(value) }); setData(result); const copy = { ...result }; delete copy._id; delete copy.__v; delete copy.key; delete copy.createdAt; delete copy.updatedAt; setValue(copy); setBaseline(JSON.stringify(copy)); setToast('Settings saved.'); } catch (e) { setError(e); } finally { setBusy(false); } }
-  return <><Heading eyebrow="Business details" title="Contact & settings" description="These details are used across the public website." actions={<button className="button primary" onClick={save} disabled={busy || !dirty}><Save size={16} /> Save settings</button>} /><PageState loading={!data && !error} error={error}>{data && <><section className="panel form-panel"><ObjectEditor value={value} onChange={setValue} mediaItems={mediaItems} dynamicObjects /></section><ErrorBox error={error} />{toast && <div className="toast" role="status">{toast}</div>}</>}</PageState></>;
+  return <><Heading eyebrow="Business details" title="Contact & settings" description="These details are used across the public website." actions={<button className="button primary" onClick={save} disabled={busy || !dirty}><Save size={16} /> Save settings</button>} /><PageState loading={!data && !error} error={error}>{data && <><section className="panel form-panel"><ObjectEditor value={value} onChange={setValue} mediaItems={mediaItems} dynamicObjects /></section><ErrorBox error={error} />{toast && <div className="toast" role="status">{toast}</div>}</>}</PageState><TotpSetup enabled={totpEnabled} onEnabled={onTotpEnabled}/></>;
+}
+
+function TotpSetup({enabled,onEnabled}) {
+  const [setup,setSetup]=useState(null);const [code,setCode]=useState('');const [recoveryCodes,setRecoveryCodes]=useState([]);const [error,setError]=useState(null);const [busy,setBusy]=useState(false);
+  async function start(){setBusy(true);setError(null);try{setSetup(await api('/admin/auth/totp/setup',{method:'POST',body:JSON.stringify({})}));}catch(e){setError(e);}finally{setBusy(false);}}
+  async function confirm(event){event.preventDefault();setBusy(true);setError(null);try{const result=await api('/admin/auth/totp/confirm',{method:'POST',body:JSON.stringify({code})});setRecoveryCodes(result.recoveryCodes);setSetup(null);onEnabled();}catch(e){setError(e);}finally{setBusy(false);}}
+  return <section className="panel form-panel"><h2>Two-factor sign-in</h2>{enabled?<p>Two-factor sign-in is enabled for this account.</p>:!setup?<><p>Use an authenticator app to add a verification step to admin sign-in.</p><button className="button secondary" type="button" onClick={start} disabled={busy}>{busy?'Preparing…':'Set up two-factor sign-in'}</button></>:<><p>Scan the QR code with your authenticator app, or enter the secret manually.</p><img src={setup.qrCodeDataUrl} alt="Two-factor setup QR code" style={{width:220,maxWidth:'100%'}}/><label>Secret<input readOnly value={setup.secret}/></label><form className="stack" onSubmit={confirm}><label>6-digit code<input type="text" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event=>setCode(event.target.value)} required/></label><button className="button primary" disabled={busy}>{busy?'Confirming…':'Confirm and enable'}</button></form></>}{recoveryCodes.length>0&&<div role="status"><h3>Save these one-time recovery codes</h3><p>Each code can be used once. They will not be shown again.</p><ul>{recoveryCodes.map(item=><li key={item}><code>{item}</code></li>)}</ul></div>}<ErrorBox error={error}/></section>;
 }
 
 function SeoScreen() {
@@ -344,12 +356,12 @@ function SeoScreen() {
   return <><Heading eyebrow="Search appearance" title="SEO" description="Page SEO saves live immediately. Content drafts remain separate." /><PageState loading={!data && !error} error={error}>{data && <div className="split-layout"><section className="panel"><h2>Choose a page</h2><button className={`seo-page ${selected === 'defaults' ? 'active' : ''}`} onClick={() => choosePage('defaults')}>Site defaults</button>{data.pages.map(page => <button key={page.slug} className={`seo-page ${selected === page.slug ? 'active' : ''}`} onClick={() => choosePage(page.slug)}>{pageLabel(page.slug)}</button>)}</section><section className="panel form-panel"><h2>{selected === 'defaults' ? 'Default SEO' : pageLabel(selected)}</h2><ErrorBox error={error} />{dirty && <p className="unsaved-note">Unsaved SEO edits</p>}<label>Title<input maxLength={100} value={draft.title || ''} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label><label>Description<textarea rows={4} maxLength={300} value={draft.description || ''} onChange={e => setDraft({ ...draft, description: e.target.value })} /></label><label>Sharing image ID<input readOnly value={draft.shareImage || ''} placeholder="No image selected" /></label><button type="button" className="button secondary" onClick={() => setShowMedia(true)}>Choose sharing image</button>{draft.shareImage && <button type="button" className="button text" onClick={() => setDraft({ ...draft, shareImage: null })}>Remove image</button>}<label>Canonical URL<input type="url" value={draft.canonicalUrl || ''} onChange={e => setDraft({ ...draft, canonicalUrl: e.target.value })} /></label><label className="switch-field"><span>Hide from search engines</span><input type="checkbox" checked={draft.noIndex || false} onChange={e => setDraft({ ...draft, noIndex: e.target.checked })} /><span className="switch-track" /></label><button className="button primary" disabled={busy || !dirty} onClick={save}><Save size={16} /> Save SEO</button>{toast && <div className="toast inline" role="status">{toast}</div>}{showMedia && <MediaModal onClose={() => setShowMedia(false)} onSelect={id => { setDraft({ ...draft, shareImage: id }); setShowMedia(false); }} />}</section></div>}</PageState></>;
 }
 
-function UsersScreen() {
+function UsersScreen({currentAdminId}) {
   const [data, setData] = useState(null); const [error, setError] = useState(null); const [creating, setCreating] = useState(false); const [form, setForm] = useState({ name: '', email: '', password: '' }); const [busy, setBusy] = useState(false);
   const load = useCallback(() => api('/admin/users?limit=100').then(setData).catch(setError), []); useEffect(() => { load(); }, [load]);
   async function create(event) { event.preventDefault(); setBusy(true); try { await api('/admin/users', { method: 'POST', body: JSON.stringify(form) }); setForm({ name: '', email: '', password: '' }); setCreating(false); await load(); } catch (e) { setError(e); } finally { setBusy(false); } }
   async function update(user, body) { try { await api(`/admin/users/${user._id}`, { method: 'PATCH', body: JSON.stringify(body) }); await load(); } catch (e) { setError(e); } }
-  async function reset(user) { const password = window.prompt(`New password for ${user.email} (at least 12 characters)`); if (!password) return; try { await api(`/admin/users/${user._id}/reset-password`, { method: 'POST', body: JSON.stringify({ password }) }); window.alert('Password reset. Existing sessions were ended.'); } catch (e) { setError(e); } }
+  async function reset(user) { const password = window.prompt(`New password for ${user.email} (at least 12 characters)`); if (!password) return; const body={password};if(String(user._id)===String(currentAdminId)){body.currentPassword=window.prompt('Current password');if(!body.currentPassword)return;}try { await api(`/admin/users/${user._id}/reset-password`, { method: 'POST', body: JSON.stringify(body) }); window.alert('Password reset. Existing sessions were ended.'); } catch (e) { setError(e); } }
   return <><Heading eyebrow="Access" title="Admin accounts" description="All admins have equal access to every screen." actions={<button className="button primary" onClick={() => setCreating(!creating)}><Plus size={16} /> Add admin</button>} />{error && <ErrorBox error={error} />}{creating && <form className="panel form-grid create-admin" onSubmit={create}><label>Name<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label><label>Email<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label><label>Temporary password<input type="password" minLength={12} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></label><button className="button primary" disabled={busy}>Create admin</button></form>}<PageState loading={!data && !error} error={!data ? error : null}>{data && <div className="panel table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Last login</th><th>Status</th><th>Actions</th></tr></thead><tbody>{data.items.map(user => <tr key={user._id}><td><input className="inline-edit" defaultValue={user.name} aria-label={`Name for ${user.email}`} onBlur={e => e.target.value !== user.name && update(user, { name: e.target.value })} /></td><td>{user.email}</td><td>{formatDate(user.lastLogin)}</td><td><span className={`status ${user.active ? 'status-published' : 'status-archived'}`}>{user.active ? 'Active' : 'Inactive'}</span></td><td className="table-actions"><button className="button text" onClick={() => reset(user)}>Reset password</button><button className="button text" disabled={!user.active} onClick={() => window.confirm(`Deactivate ${user.email}?`) && update(user, { active: false })}>Deactivate</button></td></tr>)}</tbody></table></div>}</PageState></>;
 }
 

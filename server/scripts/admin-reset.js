@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { loadEnv } from '../src/config/env.js';
 import { AdminUser } from '../src/models/index.js';
 const env=loadEnv();
 const [emailArg=env.FIRST_ADMIN_EMAIL,nameArg=env.FIRST_ADMIN_NAME,passwordArg]=process.argv.slice(2);
 const password=passwordArg||env.FIRST_ADMIN_PASSWORD;
+if(!emailArg||!nameArg||!password)throw new Error('Provide an email, name and password, or set all FIRST_ADMIN_* environment variables');
 if(password.length<12) throw new Error('Password must contain at least 12 characters');
 await mongoose.connect(env.MONGODB_URI);
 try {

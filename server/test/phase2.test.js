@@ -1,6 +1,7 @@
 import { beforeEach,describe,it,expect,vi } from 'vitest';
 import request from 'supertest';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
+import { RateLimiterMemory } from 'rate-limiter-flexible';
 import { createApp } from '../src/app.js';
 import { AdminUser,AuditLog,Event,EventCategory,Faq,HomeContent,MediaAsset,Page,Service,SiteSettings } from '../src/models/index.js';
 import { homeContent } from '../src/services/seedData.js';
@@ -8,7 +9,7 @@ import { homeContent } from '../src/services/seedData.js';
 const env={NODE_ENV:'test',SESSION_SECRET:'test-secret-that-is-long-enough-for-validation',SESSION_MAX_AGE_MS:3600000,MONGODB_URI:process.env.MONGODB_URI,PUBLIC_SITE_URL:'http://localhost:5173'};
 const origin={Origin:env.PUBLIC_SITE_URL};
 const provider={upload:vi.fn(async({mime,buffer,folder,filename,resourceType})=>({url:`https://cdn.example.test/${folder}/${filename}`,publicId:resourceType==='raw'?`${folder}/${filename}`:`rg-test/${filename}`,size:buffer.length,type:mime,folder})),destroy:vi.fn(async()=> 'ok')};
-const app=createApp({env,mediaProvider:provider});
+const app=createApp({env,mediaProvider:provider,rateLimitOptions:{limiterClass:RateLimiterMemory}});
 const png=Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
 async function createAdmin(email='admin@example.com') {return AdminUser.create({name:'Admin',email,passwordHash:await bcrypt.hash('correct-horse-battery',4),active:true});}
 async function login(user,password='correct-horse-battery'){const agent=request.agent(app);const response=await agent.post('/api/v1/admin/auth/login').set(origin).send({email:user.email,password}).expect(200);return {agent,csrf:response.body.csrfToken,user};}
