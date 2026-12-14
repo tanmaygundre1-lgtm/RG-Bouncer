@@ -8,7 +8,7 @@ import { recordAudit } from '../services/audit.js';
 const router=Router();
 const jsonObject=z.record(z.unknown()).refine(value=>Object.keys(value).length>0,'Content object cannot be empty');
 const pageQuery=z.object({page:z.coerce.number().int().min(1).default(1),limit:z.coerce.number().int().min(1).max(100).default(20),status:z.enum(['Draft','Published','Archived']).optional(),search:z.string().trim().max(100).optional()});
-const kindSchema=z.enum(['services','events','training','team','faqs']);
+const kindSchema=z.enum(['services','landing-pages','events','training','team','faqs']);
 const itemSchema=z.object({slug:z.string().regex(/^[-a-z0-9]+$/),order:z.number().int().default(0),draft:jsonObject}).strict();
 const updateSchema=z.object({slug:z.string().regex(/^[-a-z0-9]+$/).optional(),order:z.number().int().optional(),draft:jsonObject}).strict();
 const fixedSchema=z.object({draft:jsonObject}).strict();

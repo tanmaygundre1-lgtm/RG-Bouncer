@@ -17,6 +17,8 @@ Base path: `/api/v1`. JSON errors have an `error` message and may include `detai
 | `GET /public/pages/:slug` | Fixed page `slug`, Published `content`, and its live SEO object. Unknown or non-Published pages return 404. |
 | `GET /public/settings` | Public business/contact settings and resolved logo/favicon/default SEO media. `enquiryAlertEmail` is excluded. |
 | `GET /public/services` and `/public/services/:slug` | Published service content only, ordered by display order and creation time. Detail miss returns 404. |
+| `GET /public/landing` | Published landing-page summaries only, ordered by display order and creation time; used for the footer and service-page location links. |
+| `GET /public/landing/:slug` | One Published landing page with its published related services and FAQs. Draft and archived pages return 404. |
 | `GET /public/events` | `{ events, categories }`, with Published events newest first and only categories referenced by those events. |
 | `GET /public/events/:slug` | One Published event and its current category. Detail miss returns 404. |
 | `GET /public/training`, `/public/team`, `/public/faqs` | Published training modules, staff profiles, or FAQs only. |
@@ -47,10 +49,13 @@ The admin content routes are:
 | Training modules | `/admin/training` |
 | Staff profiles | `/admin/team` |
 | FAQs | `/admin/faqs` |
+| Landing pages | `/admin/landing-pages` |
 | Fixed pages | `/admin/pages` |
 | Homepage | `/admin/homepage` |
 
-For services, events, training, team and FAQs: `GET` lists with paging/filter (`status`, `search`); `POST` creates a Draft from `{ slug, order?, draft }`; `GET /:id` reads an editor record; `PUT /:id` saves the complete `{ draft, slug?, order? }`; `POST /:id/publish`, `/discard`, or `/archive` runs the shared publishing operation; `GET /:id/preview` is admin-only; `DELETE /:id` deletes where allowed; and `PATCH /reorder` accepts `{ items: [{ id, order }] }`.
+For services, landing pages, events, training, team and FAQs: `GET` lists with paging/filter (`status`, `search`); `POST` creates a Draft from `{ slug, order?, draft }`; `GET /:id` reads an editor record; `PUT /:id` saves the complete `{ draft, slug?, order? }`; `POST /:id/publish`, `/discard`, or `/archive` runs the shared publishing operation; `GET /:id/preview` is admin-only; `DELETE /:id` deletes where allowed; and `PATCH /reorder` accepts `{ items: [{ id, order }] }`.
+
+Landing-page content is versioned like a service. Its `draft`/`published` object contains `title`, a two-paragraph `intro`, up to eight `{ heading, body, imageMediaId?, imageAltText? }` sections, `areasCovered`, `serviceIds`, `faqIds`, `callToAction`, and `seo`. Section bodies are limited to 1,200 characters. Image references are MediaAsset IDs, not URLs. Publishing requires exactly two intro paragraphs, at least one area, complete section text and image alt text when an image is selected; service and FAQ IDs must refer to currently Published records. Required-owner markers such as `[required: confirm supported event types]` block publishing. Landing slugs cannot use reserved public/admin route names and are locked after first publish.
 
 Service draft and published content include `cardStyle: 'icon' | 'photo'` and nullable `iconMediaId`; the existing `coverImage` field remains the card photo. Publishing a photo-style service requires a `coverImage`. Public service responses resolve both `iconMediaId` and `coverImage` to media URL/alt-text objects. The homepage API still caps service cards at six; `/public/services` returns every published service for the services page and quote selector. Run `npm run migrate:service-cards` once after deployment to add the seventh service and backfill legacy card defaults without overwriting content.
 
@@ -61,6 +66,8 @@ Homepage drafts may include hero `modelMediaId`, `backgroundMediaId`, `details`,
 Saving a draft keeps the current status and live published object. The response has `hasUnpublishedChanges`, true only for Published records with a non-null draft. Publishing validates required fields, copies a present draft to `published`, clears the draft and sets `firstPublishedAt` once. Publishing an Archived record with no draft restores it to Published. Discard clears only the draft. Slugs cannot change after first publish. A service with `firstPublishedAt` can be archived but cannot be deleted.
 
 Pages have `GET /admin/pages`, `GET /:slug`, `PUT /:slug` with a complete `{ draft }`, `POST /:slug/publish`, `/discard`, and `GET /:slug/preview`. Page creation, deletion, archive and status changes are rejected. Page content saves and publishing never change top-level SEO. The editable page copy routes for Training and Team are `/admin/training/page` and `/admin/team/page`, with corresponding `/preview`, `/publish`, and `/discard` paths. Contact and quote pages use site settings for business details. Homepage content has `GET /admin/homepage`, `PUT /admin/homepage` with `{ draft }`, and `POST /publish`, `/discard`, plus `GET /preview`; it cannot be created, deleted, archived or unpublished.
+
+The About fixed page has editable `whyChoose` points (maximum six, each with a title and description) and an optional `psaraLicenceNumber`; the number is displayed on About and in the footer only when populated. The quote page heading and introductory copy are stored in the fixed `get-a-quote` Page content.
 
 Events have category endpoints at `/admin/events/categories`: `GET`, `POST { name, slug?, order? }`, `PATCH /:id { name?, slug?, order? }`, `PATCH /reorder { items }`, and `DELETE /:id`. A category used in any event draft or published content (including Archived events) cannot be deleted; a 409 response lists the referring event IDs, slugs and statuses.
 
@@ -105,7 +112,7 @@ Audit records store admin ID, action, target type/ID, changed field names and ti
 
 Production Express serves `client/dist/index.html` through the document route (static middleware has `index:false`, so `/` receives metadata injection too). The document route returns 404 with the React not-found shell for unknown, draft and archived public URLs. Authenticated admin previews of existing draft service/event slugs retain the preview flow. The home hero stores `photoStyle` (`framed` or `cutout`) in the hero object; `npm run migrate:home-photo-style` adds the framed default to existing database records.
 
-Metadata precedence is item SEO, then the fixed section page SEO for service/event details, then site defaults, then published content. HTML attributes and JSON-LD are escaped. Responses include non-empty, length-limited title and description metadata, canonical, Open Graph/Twitter tags, robots directives, WebPage/BreadcrumbList JSON-LD, stored LocalBusiness data, Service JSON-LD on published service details, and FAQPage JSON-LD where published FAQs are displayed. `/sitemap.xml` includes published, indexable fixed pages, services and events with `lastmod`. `/robots.txt` allows `/api/v1/public/`, disallows `/admin` and `/api/v1/admin`, and links to the sitemap. Production public URLs redirect to the configured host and lowercase, trailing-slash-free paths; API and admin paths are not redirected.
+Metadata precedence is item SEO, then the fixed section page SEO for service/event details, then site defaults, then published content. Landing-page SEO is item SEO, then site defaults, then published landing-page content. HTML attributes and JSON-LD are escaped. Responses include non-empty, length-limited title and description metadata, canonical, Open Graph/Twitter tags, robots directives, WebPage/BreadcrumbList JSON-LD, stored LocalBusiness data, Service JSON-LD on published service details, and FAQPage JSON-LD where published FAQs are displayed. `/sitemap.xml` includes published, indexable fixed pages, services, events and landing pages with `lastmod`. `/robots.txt` allows `/api/v1/public/`, disallows `/admin` and `/api/v1/admin`, and links to the sitemap. Production public URLs redirect to the configured host and lowercase, trailing-slash-free paths; API and admin paths are not redirected.
 
 Helmet sets standard security headers and a CSP limited to same-origin application assets, Cloudinary media/API, Google Fonts and Google Maps frames. Production 500 responses are generic; stack traces are written only in non-production mode.
 

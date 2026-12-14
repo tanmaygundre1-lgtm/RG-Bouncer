@@ -1,10 +1,12 @@
 import mongoose from 'mongoose';
-import { HomeContent,Page,Service,Event,EventCategory,TrainingModule,StaffProfile,Faq,MediaAsset } from '../models/index.js';
+import { HomeContent,Page,Service,LandingPage,Event,EventCategory,TrainingModule,StaffProfile,Faq,MediaAsset } from '../models/index.js';
 import { HttpError } from '../utils/httpError.js';
 import { recordAudit } from './audit.js';
+import { containsPlaceholder } from './prelaunch.js';
 
-export const contentTypes={services:{model:Service,target:'Service',required:['title','shortDescription','description']},events:{model:Event,target:'Event',required:['title','city','description']},training:{model:TrainingModule,target:'TrainingModule',required:['title','description']},team:{model:StaffProfile,target:'StaffProfile',required:['displayName','role','introduction']},faqs:{model:Faq,target:'Faq',required:['question','answer']}};
+export const contentTypes={services:{model:Service,target:'Service',required:['title','shortDescription','description']},'landing-pages':{model:LandingPage,target:'LandingPage',required:['title','intro','callToAction']},events:{model:Event,target:'Event',required:['title','city','description']},training:{model:TrainingModule,target:'TrainingModule',required:['title','description']},team:{model:StaffProfile,target:'StaffProfile',required:['displayName','role','introduction']},faqs:{model:Faq,target:'Faq',required:['question','answer']}};
 export const fixedPageContentSlugs=new Set(['about','services','events','training','team','privacy']);
+export const reservedLandingSlugs=new Set(['about','services','events','admin','api','home','training','team','contact','get-a-quote','privacy','robots.txt','sitemap.xml','favicon.ico','assets']);
 export function serializeContent(doc){const value=doc.toObject?doc.toObject():doc;return {...value,hasUnpublishedChanges:value.status==='Published'&&value.draft!==null};}
 const plain=value=>value?.toObject?value.toObject():value;
 const contentFor=(doc,field)=>plain(doc[field]);
@@ -13,6 +15,23 @@ async function validatePublish(type,content){
   const fields=contentTypes[type]?.required||[];
   const missing=fields.filter(key=>content[key]===undefined||content[key]===null||(typeof content[key]==='string'&&!content[key].trim()));
   if(missing.length)throw new HttpError(422,'Required content is missing',{fields:missing});
+  if(type==='landing-pages'){
+    const paragraphs=String(content.intro||'').split(/\n\s*\n/).map(value=>value.trim()).filter(Boolean);
+    if(paragraphs.length!==2)throw new HttpError(422,'Landing page intro must contain exactly two paragraphs',{fields:['intro']});
+    if(!Array.isArray(content.sections)||content.sections.length>8)throw new HttpError(422,'Landing pages support up to eight sections',{fields:['sections']});
+    for(const [index,section] of (content.sections||[]).entries()){
+      if(typeof section?.heading!=='string'||!section.heading.trim()||typeof section.body!=='string'||!section.body.trim()||section.body.length>1200)throw new HttpError(422,'Each landing page section needs a heading and a body of at most 1200 characters',{fields:[`sections.${index}`]});
+      if(section.imageMediaId&&!await MediaAsset.exists({_id:section.imageMediaId,type:/^image\//}))throw new HttpError(422,'Landing page section images must be uploaded image assets',{fields:[`sections.${index}.imageMediaId`]});
+      if(section.imageMediaId&&(!section.imageAltText||!String(section.imageAltText).trim()))throw new HttpError(422,'Add alt text for each landing page section image',{fields:[`sections.${index}.imageAltText`]});
+    }
+    if(!Array.isArray(content.areasCovered)||!content.areasCovered.length||content.areasCovered.some(area=>typeof area!=='string'||!area.trim()))throw new HttpError(422,'Add at least one area covered',{fields:['areasCovered']});
+    if(containsPlaceholder(content))throw new HttpError(422,'Complete all required owner-provided landing page details before publishing');
+    const serviceIds=content.serviceIds||[],faqIds=content.faqIds||[];
+    if(!Array.isArray(serviceIds)||serviceIds.some(id=>!mongoose.isValidObjectId(id)))throw new HttpError(422,'Landing page service references must be valid IDs',{fields:['serviceIds']});
+    if(!Array.isArray(faqIds)||faqIds.some(id=>!mongoose.isValidObjectId(id)))throw new HttpError(422,'Landing page FAQ references must be valid IDs',{fields:['faqIds']});
+    if(serviceIds.length&&await Service.countDocuments({_id:{$in:serviceIds},status:'Published'})!==new Set(serviceIds.map(String)).size)throw new HttpError(422,'Landing pages can reference only published services',{fields:['serviceIds']});
+    if(faqIds.length&&await Faq.countDocuments({_id:{$in:faqIds},status:'Published'})!==new Set(faqIds.map(String)).size)throw new HttpError(422,'Landing pages can reference only published FAQs',{fields:['faqIds']});
+  }
   if(type==='events'&&(!content.categoryId||!mongoose.isValidObjectId(content.categoryId)))throw new HttpError(422,'A valid event category is required',{fields:['categoryId']});
   if(type==='events'&&!await EventCategory.exists({_id:content.categoryId}))throw new HttpError(422,'Event category does not exist',{fields:['categoryId']});
   if(type==='services'&&content.cardStyle==='photo'&&!content.coverImage)throw new HttpError(422,'Photo-style service cards require a cover photo',{fields:['coverImage']});
@@ -25,6 +44,7 @@ async function log(req,action,type,doc,changedFields=[]){return recordAudit({adm
 export async function createContent(type,{slug,order=0,draft},req){
   const {model,target}=modelFor(type);
   if(!slug||!/^[-a-z0-9]+$/.test(slug)||!draft||typeof draft!=='object'||Array.isArray(draft))throw new HttpError(400,'A valid slug and complete draft object are required');
+  if(type==='landing-pages'&&reservedLandingSlugs.has(slug))throw new HttpError(400,'This slug is reserved for an existing route');
   const doc=await model.create({slug,order,status:'Draft',draft,published:null,firstPublishedAt:null});
   await log(req,'content_created',target,doc,['slug','order','draft']);return serializeContent(doc);
 }
@@ -32,7 +52,7 @@ export async function saveDraft(type,id,{draft,slug,order},req){
   const {target}=modelFor(type);const doc=await getContent(id,type);
   if(!draft||typeof draft!=='object'||Array.isArray(draft))throw new HttpError(400,'A complete draft object is required');
   const changed=['draft'];
-  if(slug!==undefined&&slug!==doc.slug){if(doc.firstPublishedAt)throw new HttpError(409,'Slug cannot change after first publish');if(!/^[-a-z0-9]+$/.test(slug))throw new HttpError(400,'Slug must contain lowercase letters, numbers, and hyphens');doc.slug=slug;changed.push('slug');}
+  if(slug!==undefined&&slug!==doc.slug){if(doc.firstPublishedAt)throw new HttpError(409,'Slug cannot change after first publish');if(!/^[-a-z0-9]+$/.test(slug))throw new HttpError(400,'Slug must contain lowercase letters, numbers, and hyphens');if(type==='landing-pages'&&reservedLandingSlugs.has(slug))throw new HttpError(400,'This slug is reserved for an existing route');doc.slug=slug;changed.push('slug');}
   if(order!==undefined){if(!Number.isInteger(order))throw new HttpError(400,'Order must be an integer');doc.order=order;changed.push('order');}
   doc.draft=draft;doc.markModified('draft');await doc.save();await log(req,'draft_saved',target,doc,changed);return serializeContent(doc);
 }
@@ -45,7 +65,7 @@ export async function publish(type,id,req){
 export async function discard(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);doc.draft=null;doc.markModified('draft');await doc.save();await log(req,'draft_discarded',target,doc,['draft']);return serializeContent(doc);}
 export async function archive(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);doc.status='Archived';await doc.save();await log(req,'content_archived',target,doc,['status']);return serializeContent(doc);}
 export async function preview(type,id){const doc=await getContent(id,type);return {id:doc.id,slug:doc.slug,status:doc.status,content:contentFor(doc,'draft')??contentFor(doc,'published'),isDraft:doc.draft!==null};}
-export async function deleteContent(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);if(type==='services'&&doc.firstPublishedAt)throw new HttpError(409,'A service that has been published can only be archived');await doc.deleteOne();if(type==='services')await HomeContent.updateMany({},{$unset:{[`draft.serviceCardBackgrounds.${doc.id}`]:'',[`published.serviceCardBackgrounds.${doc.id}`]:''}});await log(req,'content_deleted',target,doc,['deleted']);return {id:doc.id};}
+export async function deleteContent(type,id,req){const {target}=modelFor(type);const doc=await getContent(id,type);if(['services','landing-pages'].includes(type)&&doc.firstPublishedAt)throw new HttpError(409,'Content that has been published can only be archived');await doc.deleteOne();if(type==='services')await HomeContent.updateMany({},{$unset:{[`draft.serviceCardBackgrounds.${doc.id}`]:'',[`published.serviceCardBackgrounds.${doc.id}`]:''}});await log(req,'content_deleted',target,doc,['deleted']);return {id:doc.id};}
 export async function listContent(type,{page=1,limit=20,status,search}={}){
   const {model}=modelFor(type);const query={};if(status)query.status=status;
   if(search){const escaped=search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');query.$or=[...['title','name','question','displayName','role','shortDescription'].flatMap(k=>[{[`draft.${k}`]:{$regex:escaped,$options:'i'}},{[`published.${k}`]:{$regex:escaped,$options:'i'}}])];}
@@ -104,6 +124,7 @@ async function validateFixedPublish(kind,content){
       }
     }
   }
+  if(kind==='pages'&&content.whyChoose!==undefined&&(!Array.isArray(content.whyChoose)||content.whyChoose.length>6||content.whyChoose.some(point=>!textOk(point?.title)||!textOk(point?.description))))missing.push('whyChoose');
   if(missing.length)throw new HttpError(422,'Required content is missing',{fields:missing});
 }
 function getFixedConfig(kind){const config=fixedContent[kind];if(!config)throw new HttpError(404,'Content type not found');return config;}

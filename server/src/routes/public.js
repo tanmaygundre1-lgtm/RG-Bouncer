@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { homepageData,publicPage,publicServices,publicEvents,publicTraining,publicTeam,publicFaqs,publicSettings } from '../services/mediaReferences.js';
+import { homepageData,publicPage,publicServices,publicLandingPages,publicEvents,publicTraining,publicTeam,publicFaqs,publicSettings } from '../services/mediaReferences.js';
 import { Lead, nextLeadNumber, Service } from '../models/index.js';
 import { asyncRoute } from '../utils/httpError.js';
 import { HttpError } from '../utils/httpError.js';
@@ -28,6 +28,8 @@ router.get('/pages/:slug',asyncRoute(async(req,res)=>{const page=await publicPag
 router.get('/settings',asyncRoute(async(req,res)=>{const data=await publicSettings();if(!data)return res.status(404).json({error:'Settings not found'});res.json({...data,turnstileSiteKey:req.app.locals.env.TURNSTILE_SITE_KEY||''});}));
 router.get('/services',asyncRoute(async(_req,res)=>res.json(await publicServices())));
 router.get('/services/:slug',asyncRoute(async(req,res)=>{const data=await publicServices(req.params.slug);if(!data)return res.status(404).json({error:'Service not found'});res.json(data);}));
+router.get('/landing',asyncRoute(async(_req,res)=>res.json(await publicLandingPages())));
+router.get('/landing/:slug',asyncRoute(async(req,res)=>{const data=await publicLandingPages(req.params.slug);if(!data)return res.status(404).json({error:'Landing page not found'});res.json(data);}));
 router.get('/events',asyncRoute(async(req,res)=>{const {page,limit}=z.object({page:z.coerce.number().int().min(1).default(1),limit:z.coerce.number().int().min(1).max(50).default(12)}).parse(req.query);res.json(await publicEvents(undefined,{page,limit}));}));
 router.get('/events/:slug',asyncRoute(async(req,res)=>{const data=await publicEvents(req.params.slug);if(!data)return res.status(404).json({error:'Event not found'});res.json(data);}));
 router.get('/training',asyncRoute(async(_req,res)=>res.json(await publicTraining())));

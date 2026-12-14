@@ -9,6 +9,7 @@ import './public.css';
 
 const navigation = [['Home', '/'], ['About', '/about'], ['Services', '/services'], ['Events', '/events'], ['Training', '/training'], ['Team', '/team'], ['Contact', '/contact']];
 const SeoSettingsContext = createContext({});
+const LandingPagesContext = createContext([]);
 
 function usePublicData(path, previewPath) {
   const location = useLocation(); const preview = new URLSearchParams(location.search).get('preview') === 'true';
@@ -68,7 +69,7 @@ function applyClientSeo(data, preview, settings={}) {
   const fallbackTitle=isHome?`${businessName} | Security Agency in ${settings.serviceAreas?.find(area=>typeof area==='string'&&area.trim())||'Pune'}`:`${contentTitle||window.location.pathname.split('/').filter(Boolean).pop()?.replace(/-/g,' ')||businessName} | ${businessName}`;
   const defaults=settings.defaultSeo||{};
   const title=limitSeoText(seo.title||defaults.title||fallbackTitle,60)||limitSeoText(businessName,60);
-  const description=limitSeoText(seo.description||defaults.description||(isHome?content.hero?.paragraph:content.shortDescription||content.paragraph||content.description)||`Information about ${businessName}.`,160)||`Information about ${businessName}.`;
+  const description=limitSeoText(seo.description||defaults.description||(isHome?content.hero?.paragraph:content.shortDescription||content.paragraph||content.description||content.intro)||`Information about ${businessName}.`,160)||`Information about ${businessName}.`;
   const canonical=seo.canonicalUrl||defaults.canonicalUrl||`${window.location.origin}${window.location.pathname}`;
   const image=seo.shareImage?.url||content.seo?.shareImage?.url||defaults.shareImage?.url||settings.logoMediaId?.url||null;
   document.title=title;
@@ -91,7 +92,7 @@ function applyClientSeo(data, preview, settings={}) {
 async function hydratePreview(value) {
   const mediaResponse = await api('/admin/media?limit=100').catch(() => ({ items: [] }));
   const media = new Map((mediaResponse.items || []).map(asset => [asset._id, { id: asset._id, url: asset.url, altText: asset.altText }]));
-  const imageKeys = new Set(['mediaId','coverImage','photo','image','shareImage','logoMediaId','faviconMediaId','modelMediaId','backgroundMediaId']);
+  const imageKeys = new Set(['mediaId','coverImage','photo','image','imageMediaId','shareImage','logoMediaId','faviconMediaId','modelMediaId','backgroundMediaId']);
   function visit(current, key = '') {
     if (Array.isArray(current)) return current.map(item => visit(item));
     if (key === 'serviceCardBackgrounds' && current && typeof current === 'object') return Object.fromEntries(Object.entries(current).map(([serviceId, mediaId]) => [serviceId, media.get(String(mediaId)) || null]));
@@ -101,11 +102,11 @@ async function hydratePreview(value) {
   }
   return visit(value);
 }
-function useSettings() { const [settings, setSettings] = useState(null); useEffect(() => { api('/public/settings').then(value => { if (value.faviconMediaId?.url) { let icon = document.querySelector('link[rel="icon"]'); if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.append(icon); } icon.href = cloudinarySize(value.faviconMediaId.url, 64); } setSettings(value); }).catch(() => setSettings({})); }, []); return settings; }
-function Picture({ media, className = '', alt = '', priority = false, placeholder = false, width = 1200, height = 800 }) {
+function useSettings() { const [settings, setSettings] = useState(null); useEffect(() => { api('/public/settings').then(async value => { const about = await api('/public/pages/about').catch(() => null); const combined = { ...value, psaraLicenceNumber: about?.content?.psaraLicenceNumber || '' }; if (combined.faviconMediaId?.url) { let icon = document.querySelector('link[rel="icon"]'); if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.append(icon); } icon.href = cloudinarySize(combined.faviconMediaId.url, 64); } setSettings(combined); }).catch(() => setSettings({})); }, []); return settings; }
+function Picture({ media, className = '', alt = '', altText = '', priority = false, placeholder = false, width = 1200, height = 800 }) {
   if (!media?.url) return placeholder ? <div className={`image-placeholder ${className}`} aria-label={alt || undefined}><ShieldCheck size={26} /></div> : null;
   const src = cloudinarySize(media.url, 1400);
-  const imageAlt = media.altText?.trim() || (alt ? `${alt} in Pune` : '');
+  const imageAlt = altText.trim() || media.altText?.trim() || (alt ? `${alt} in Pune` : '');
   return <img className={className} src={src} alt={imageAlt} width={width} height={height} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} />;
 }
 function cloudinarySize(url, width) { return url.includes('/image/upload/') ? url.replace('/image/upload/', `/image/upload/f_auto,q_auto,w_${width},c_limit/`) : url; }
@@ -118,11 +119,11 @@ function Header({ settings }) {
   const [open, setOpen] = useState(false); const location = useLocation(); useEffect(() => setOpen(false), [location.pathname]);
   return <header className="site-header"><div className="header-inner"><Link to="/" className="site-brand" aria-label={settings?.businessName || 'Home'}>{settings?.logoMediaId?.url ? <img src={cloudinarySize(settings.logoMediaId.url, 260)} alt={settings.businessName || 'R.G. Bouncer & Bodyguard'} width="260" height="260" loading="lazy" /> : <span className="brand-shield"><BrandMark /></span>}<span>{settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span></Link>{settings?.phone1&&<a className="header-call" href={telUrl(settings.phone1)}><Phone size={17}/>Call</a>}<button className="mobile-menu-toggle" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close navigation' : 'Open navigation'}>{open ? <X /> : <Menu />}</button><nav className={`main-navigation ${open ? 'navigation-open' : ''}`} aria-label="Main navigation">{navigation.map(([name, href]) => <Link key={href} className={location.pathname === href ? 'current' : ''} to={href} aria-current={location.pathname === href ? 'page' : undefined}>{name}</Link>)}<Link className="book-button" to="/get-a-quote"><span>Book Security</span> <ArrowUpRight size={15} /></Link></nav></div></header>;
 }
-function Footer({ settings, services }) {
-  const links = settings?.socialLinks || {}; return <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><Link to="/" className="footer-logo"><BrandMark /><span className="footer-name">{settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span></Link><p>Security enquiries and service information.</p>{Object.entries(links).filter(([, url]) => typeof url === 'string' && url).map(([name, url]) => <a className="social-link" href={url} key={name} target="_blank" rel="noreferrer"><Instagram size={18} />{name}</a>)}</div><div><h2>Navigation</h2><ul>{navigation.slice(1).map(([name, href]) => <li key={href}><Link to={href}>{name}</Link></li>)}</ul></div><div><h2>Services</h2><ul>{(services || []).slice(0, 4).map(item => <li key={item.slug}><Link to={`/services/${item.slug}`}>{item.content?.title}</Link></li>)}</ul>{!services?.length && <Link to="/services">View services</Link>}</div><div><h2>Location & contact</h2><address>{settings?.address && <span><MapPin size={18} />{settings.address}</span>}{settings?.phone1 && <a href={telUrl(settings.phone1)}><Phone size={18} />{settings.phone1}</a>}{settings?.phone2 && <a href={telUrl(settings.phone2)}><Phone size={18} />{settings.phone2}</a>}{settings?.email && <a href={`mailto:${settings.email}`}>{settings.email}</a>}{settings?.phone1 && <a className="button button-red footer-call" href={telUrl(settings.phone1)}><Phone size={18}/>Call</a>}</address></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span><Link to="/privacy">Privacy policy</Link></div></footer>;
+function Footer({ settings, services, landingPages }) {
+  const links = settings?.socialLinks || {}; return <footer className="site-footer"><div className={`footer-main${landingPages.length?' footer-has-locations':''}`}><div className="footer-brand"><Link to="/" className="footer-logo"><BrandMark /><span className="footer-name">{settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span></Link><p>Security enquiries and service information.</p>{Object.entries(links).filter(([, url]) => typeof url === 'string' && url).map(([name, url]) => <a className="social-link" href={url} key={name} target="_blank" rel="noreferrer"><Instagram size={18} />{name}</a>)}</div><div><h2>Navigation</h2><ul>{navigation.slice(1).map(([name, href]) => <li key={href}><Link to={href}>{name}</Link></li>)}</ul></div><div><h2>Services</h2><ul>{(services || []).slice(0, 4).map(item => <li key={item.slug}><Link to={`/services/${item.slug}`}>{item.content?.title}</Link></li>)}</ul>{!services?.length && <Link to="/services">View services</Link>}</div>{landingPages.length>0&&<div><h2>Locations</h2><ul>{landingPages.map(item=><li key={item.id}><Link to={`/${item.slug}`}>{item.content?.title}</Link></li>)}</ul></div>}<div><h2>Location & contact</h2><address>{settings?.address && <span><MapPin size={18} />{settings.address}</span>}{settings?.phone1 && <a href={telUrl(settings.phone1)}><Phone size={18} />{settings.phone1}</a>}{settings?.phone2 && <a href={telUrl(settings.phone2)}><Phone size={18} />{settings.phone2}</a>}{settings?.email && <a href={`mailto:${settings.email}`}>{settings.email}</a>}{settings?.phone1 && <a className="button button-red footer-call" href={telUrl(settings.phone1)}><Phone size={18}/>Call</a>}</address>{settings?.psaraLicenceNumber&&<p className="footer-licence">PSARA licence number: {settings.psaraLicenceNumber}</p>}</div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {settings?.businessName || 'R.G. Bouncer & Bodyguard'}</span><Link to="/privacy">Privacy policy</Link></div></footer>;
 }
 function ContactActions({ settings }) { return <><div className="desktop-whatsapp">{settings?.whatsappNumber&&<a className="button button-green" href={whatsappUrl(settings.whatsappNumber)} target="_blank" rel="noreferrer" aria-label="WhatsApp us"><ArrowUpRight size={21}/>WhatsApp</a>}</div>{(settings?.phone1||settings?.whatsappNumber)&&<nav className="mobile-contact-bar" aria-label="Quick contact">{settings.phone1&&<a className="button button-red" href={telUrl(settings.phone1)}><Phone size={19}/>Call</a>}{settings.whatsappNumber&&<a className="button button-green" href={whatsappUrl(settings.whatsappNumber)} target="_blank" rel="noreferrer"><ArrowUpRight size={19}/>WhatsApp</a>}</nav>}</>; }
-function Shell({ children, settings, services, preview }) { return <>{preview && <PreviewBanner />}<Header settings={settings} />{children}<Footer settings={settings} services={services} /><ContactActions settings={settings}/></>; }
+function Shell({ children, settings, services, preview }) { const landingPages=useContext(LandingPagesContext); return <>{preview && <PreviewBanner />}<Header settings={settings} />{children}<Footer settings={settings} services={services} landingPages={landingPages} /><ContactActions settings={settings}/></>; }
 
 function HomePage({ settings }) {
   const { data, loading, error, isPreview } = usePublicData('/public/homepage', '/admin/homepage/preview');
@@ -239,7 +240,7 @@ function validLeadPhone(value){const normalized=String(value||'').replace(/[\s()
 
 function AboutPage({ settings, services }) {
   const { data, loading, error, isPreview } = usePageData('about');
-  if (loading) return <Loading />; if (error) return <Failure message={error} />; const content = data?.content || {}; return <Shell settings={settings} services={services} preview={isPreview}><PageHero title={content.heading} text={content.paragraph} image={content.image} /><section className="inner-copy container"><div className="inner-copy-grid"><div><p className="eyebrow">About our agency</p><h2>{content.mission && 'Our mission'}</h2>{content.mission && <p>{content.mission}</p>}{content.vision && <><h2>Our vision</h2><p>{content.vision}</p></>}{content.approach && <><h2>Our approach</h2><p>{content.approach}</p></>}</div><div>{content.values?.length > 0 && <><h2>Values</h2><ul className="plain-list">{content.values.map(v => <li key={v}>{v}</li>)}</ul></>}{content.credentials?.length > 0 && <><h2>Credentials</h2><ul className="plain-list">{content.credentials.map(v => <li key={v}>{v}</li>)}</ul></>}{content.button?.label && <Link className="button button-red" to={content.button.url || '/get-a-quote'}>{content.button.label} <ArrowRight size={16} /></Link>}</div></div></section><div className="center section-pad"><Link className="button button-red" to="/get-a-quote">Discuss a requirement</Link></div></Shell>;
+  if (loading) return <Loading />; if (error) return <Failure message={error} />; const content = data?.content || {}; return <Shell settings={settings} services={services} preview={isPreview}><PageHero title={content.heading} text={content.paragraph} image={content.image} /><section className="inner-copy container"><div className="inner-copy-grid"><div><p className="eyebrow">About our agency</p>{content.mission && <><h2>Our mission</h2><p>{content.mission}</p></>}{content.vision && <><h2>Our vision</h2><p>{content.vision}</p></>}{content.approach && <><h2>Our approach</h2><p>{content.approach}</p></>}</div><div>{content.values?.length > 0 && <><h2>Values</h2><ul className="plain-list">{content.values.map(v => <li key={v}>{v}</li>)}</ul></>}{content.credentials?.length > 0 && <><h2>Credentials</h2><ul className="plain-list">{content.credentials.map(v => <li key={v}>{v}</li>)}</ul></>}{content.psaraLicenceNumber?.trim()&&<p>PSARA licence number: {content.psaraLicenceNumber}</p>}{content.button?.label && <Link className="button button-red" to={content.button.url || '/get-a-quote'}>{content.button.label} <ArrowRight size={16} /></Link>}</div></div></section>{content.whyChoose?.length>0&&<section className="why-section"><div className="container"><h2>Why choose R.G. Bouncer &amp; Bodyguard</h2><div className="why-grid">{content.whyChoose.slice(0,6).map((point,index)=><article className="why-card" key={`${point.title}-${index}`}><div><h3>{point.title}</h3><p>{point.description}</p></div></article>)}</div></div></section>}<div className="center section-pad"><Link className="button button-red" to="/get-a-quote">Discuss a requirement</Link></div></Shell>;
 }
 function PageHero({ title, text, image, fallback }) { return <section className="page-hero"><div className="container"><nav className="breadcrumbs" aria-label="Breadcrumb"><Link to="/">Home</Link><ChevronRight size={14}/><span aria-current="page">{title}</span></nav><div className="page-hero-inner"><div><p className="eyebrow">R.G. Bouncer & Bodyguard</p><h1>{title}</h1><p>{text}</p></div>{image ? <Picture media={image} alt={title} priority /> : fallback}</div></div></section>; }
 
@@ -248,7 +249,7 @@ function ServicesPage({ settings }) {
   if (loading) return <Loading />; if (error) return <Failure message={error} />; return <Shell settings={settings} services={services} preview={isPreview}><PageHero title={page.content?.heading} text={page.content?.paragraph} image={page.content?.image} />{services.length > 0 && <section className="services-section section-soft"><div className="container"><h2 className="sr-only">Published services</h2><div className="service-grid">{services.map((item, index) => <ServiceCard key={item.id} item={item} index={index} />)}</div></div></section>}</Shell>;
 }
 function ServiceDetail({ settings, services = [] }) {
-  const { slug } = useParams(); const { data, loading, error, status, isPreview } = usePublicData(`/public/services/${slug}`, null); const [previewData, setPreviewData] = useState(null); const [isDraft, setIsDraft] = useState(false);
+  const { slug } = useParams(); const landingPages=useContext(LandingPagesContext); const { data, loading, error, status, isPreview } = usePublicData(`/public/services/${slug}`, null); const [previewData, setPreviewData] = useState(null); const [isDraft, setIsDraft] = useState(false);
   useEffect(() => { let live = true; const params = new URLSearchParams(window.location.search); if (params.get('preview') !== 'true') return; (async () => { try { const list = await api(`/admin/services?limit=100&search=${encodeURIComponent(slug)}`); const item = list.items?.find(record => record.slug === slug); if (item) { const draft = await api(`/admin/services/${item._id}/preview`); const content = await hydratePreview(draft.content); if (live) { setPreviewData({ slug: draft.slug, content }); setIsDraft(true); } } } catch { /* Published content stays available to anonymous visitors. */ } })(); return () => { live = false; }; }, [slug]);
   if (loading && !previewData) return <Loading />;
   if ((error || !data) && !previewData) return <Failure message={error || 'Service not found.'} status={status} />;
@@ -261,8 +262,54 @@ function ServiceDetail({ settings, services = [] }) {
       {c.useCases?.length > 0 && <><h2>Common requirements</h2><ul className="plain-list">{c.useCases.map(x => <li key={x}>{x}</li>)}</ul></>}
       {c.gallery?.length > 0 && <div className="gallery-grid">{c.gallery.map((photo,i) => <Picture key={i} media={photo.mediaId} alt={photo.caption || c.title} />)}</div>}
       {c.faqs?.length > 0 && <div className="faq-list">{c.faqs.map((faq,i) => <details key={i}><summary>{faq.question}<ChevronDown size={16}/></summary><p>{faq.answer}</p></details>)}</div>}
+      {landingPages.length>0&&<section><h2>Locations</h2><ul className="plain-list">{landingPages.map(page=><li key={page.id}><Link to={`/${page.slug}`}>{page.content?.title}</Link></li>)}</ul></section>}
       <Link className="button button-red" to="/get-a-quote">Request a quote</Link>
     </section>
+  </Shell>;
+}
+function LandingPage({settings,services=[]}){
+  const {slug}=useParams(),location=useLocation();
+  const {data,loading,error,status,isPreview}=usePublicData(`/public/landing/${slug}`,null);
+  const [previewData,setPreviewData]=useState(null),[previewError,setPreviewError]=useState('');
+  useEffect(()=>{
+    let active=true;
+    async function loadPreview(){
+      setPreviewData(null);setPreviewError('');
+      if(new URLSearchParams(location.search).get('preview')!=='true')return;
+      try{
+        const list=await api('/admin/landing-pages?limit=100');
+        const record=list.items?.find(item=>item.slug===slug);
+        if(!record)return;
+        const [draft,publicServices,publicFaqs]=await Promise.all([
+          api(`/admin/landing-pages/${record._id}/preview`),
+          api('/public/services'),
+          api('/public/faqs')
+        ]);
+        const content=await hydratePreview(draft.content);
+        const serviceIds=new Set((content.serviceIds||[]).map(String)),faqIds=new Set((content.faqIds||[]).map(String));
+        content.serviceIds=publicServices.filter(item=>serviceIds.has(String(item.id)));
+        content.faqIds=publicFaqs.filter(item=>faqIds.has(String(item.id)));
+        if(active)setPreviewData({slug:draft.slug,content});
+      }catch(loadError){if(active)setPreviewError(loadError.message||'Unable to load this preview.');}
+    }
+    loadPreview();return()=>{active=false;};
+  },[slug,location.search]);
+  const item=previewData||data,content=item?.content||{},intro=String(content.intro||'').split(/\n\s*\n/).map(value=>value.trim()).filter(Boolean);
+  useEffect(()=>{if(previewData)applyClientSeo(previewData,true,settings||{});},[previewData,settings]);
+  if(loading&&!previewData)return <Loading/>;
+  if((error||!data)&&!previewData)return previewError?<Failure message={previewError}/>:<Failure message={error||'Landing page not found.'} status={status}/>;
+  return <Shell settings={settings} services={services} preview={isPreview||!!previewData}>
+    <PageHero title={content.title} text={intro[0]||''}/>
+    <main>
+      <section className="inner-copy container">
+        {intro[1]&&<p>{intro[1]}</p>}
+        {(content.sections||[]).map((section,index)=><section key={`${section.heading}-${index}`}><h2>{section.heading}</h2>{String(section.body||'').split(/\n+/).filter(Boolean).map((paragraph,paragraphIndex)=><p key={paragraphIndex}>{paragraph}</p>)}{section.imageMediaId?.url&&<Picture media={section.imageMediaId} alt={content.title} altText={section.imageAltText||''}/>}</section>)}
+        {content.areasCovered?.length>0&&<section><h2>Areas covered</h2><ul className="plain-list">{content.areasCovered.map(area=><li key={area}>{area}</li>)}</ul></section>}
+      </section>
+      {content.serviceIds?.length>0&&<section className="services-section section-soft"><div className="container"><h2>Related services</h2><div className="service-grid">{content.serviceIds.map((service,index)=><ServiceCard key={service.id||service.slug} item={service} index={index}/>)}</div></div></section>}
+      {content.faqIds?.length>0&&<section className="faq-section section-white"><div className="container narrow"><h2>Frequently Asked Questions</h2><div className="faq-list">{content.faqIds.map(faq=><details key={faq.id}><summary>{faq.content?.question}<ChevronDown size={17}/></summary><p>{faq.content?.answer}</p></details>)}</div></div></section>}
+      <section className="contact-band"><div className="container contact-band-inner"><Link className="button button-red" to="/get-a-quote">{content.callToAction||'Get a quote'} <ArrowRight size={16}/></Link></div></section>
+    </main>
   </Shell>;
 }
 function ServiceDetailHero({item,content}){
@@ -307,5 +354,5 @@ function ContactPage({settings,services,quote=false}) {
 function PrivacyPage({settings,services}) {const {data,loading,error,isPreview}=usePageData('privacy');if(loading)return <Loading/>;if(error)return <Failure message={error}/>;const c=data.content||{};return <Shell settings={settings} services={services} preview={isPreview}><PageHero title={c.heading} text={c.paragraph}/><section className="inner-copy container">{Object.entries(c).filter(([k,v])=>!['heading','paragraph','image'].includes(k)&&typeof v==='string'&&v).map(([k,v])=><div key={k}><h2>{label(k)}</h2><p>{v}</p></div>)}</section></Shell>;}
 function label(key){return key.replace(/([A-Z])/g,' $1').replace(/^./,x=>x.toUpperCase());}
 
-export default function PublicApp() {useScrollReveal();const settings=useSettings();const [services,setServices]=useState([]);useEffect(()=>{api('/public/services').then(setServices).catch(()=>{});},[]);useEffect(()=>{const snapshot=document.getElementById('seo-snapshot'),site=document.querySelector('.public-site');if(!snapshot||!site)return;const removeWhenReady=()=>{if(site.querySelector('h1')&&!site.querySelector('.public-spinner')){snapshot.remove();observer.disconnect();}};const observer=new MutationObserver(removeWhenReady);observer.observe(site,{childList:true,subtree:true});removeWhenReady();return()=>observer.disconnect();},[]);return <SeoSettingsContext.Provider value={settings||{}}><div className="public-site"><Routes><Route path="/" element={<HomePage settings={settings}/>}/><Route path="/about" element={<AboutPage settings={settings} services={services}/>}/><Route path="/services" element={<ServicesPage settings={settings}/>}/><Route path="/services/:slug" element={<ServiceDetail settings={settings} services={services}/>}/><Route path="/events" element={<EventsPage settings={settings} services={services}/>}/><Route path="/events/:slug" element={<EventDetail settings={settings} services={services}/>}/><Route path="/training" element={<TrainingPage settings={settings} services={services}/>}/><Route path="/team" element={<TeamPage settings={settings} services={services}/>}/><Route path="/contact" element={<ContactPage settings={settings} services={services}/>}/><Route path="/get-a-quote" element={<ContactPage settings={settings} services={services} quote/>}/><Route path="/privacy" element={<PrivacyPage settings={settings} services={services}/>}/><Route path="*" element={<NotFound settings={settings} services={services}/>}/></Routes></div></SeoSettingsContext.Provider>;}
+export default function PublicApp() {useScrollReveal();const settings=useSettings();const [services,setServices]=useState([]),[landingPages,setLandingPages]=useState([]);useEffect(()=>{api('/public/services').then(setServices).catch(()=>{});api('/public/landing').then(setLandingPages).catch(()=>{});},[]);useEffect(()=>{const snapshot=document.getElementById('seo-snapshot'),site=document.querySelector('.public-site');if(!snapshot||!site)return;const removeWhenReady=()=>{if(site.querySelector('h1')&&!site.querySelector('.public-spinner')){snapshot.remove();observer.disconnect();}};const observer=new MutationObserver(removeWhenReady);observer.observe(site,{childList:true,subtree:true});removeWhenReady();return()=>observer.disconnect();},[]);return <SeoSettingsContext.Provider value={settings||{}}><LandingPagesContext.Provider value={landingPages}><div className="public-site"><Routes><Route path="/" element={<HomePage settings={settings}/>}/><Route path="/about" element={<AboutPage settings={settings} services={services}/>}/><Route path="/services" element={<ServicesPage settings={settings}/>}/><Route path="/services/:slug" element={<ServiceDetail settings={settings} services={services}/>}/><Route path="/events" element={<EventsPage settings={settings} services={services}/>}/><Route path="/events/:slug" element={<EventDetail settings={settings} services={services}/>}/><Route path="/training" element={<TrainingPage settings={settings} services={services}/>}/><Route path="/team" element={<TeamPage settings={settings} services={services}/>}/><Route path="/contact" element={<ContactPage settings={settings} services={services}/>}/><Route path="/get-a-quote" element={<ContactPage settings={settings} services={services} quote/>}/><Route path="/privacy" element={<PrivacyPage settings={settings} services={services}/>}/><Route path="/:slug" element={<LandingPage settings={settings} services={services}/>}/><Route path="*" element={<NotFound settings={settings} services={services}/>}/></Routes></div></LandingPagesContext.Provider></SeoSettingsContext.Provider>;}
 function NotFound({settings,services}) {return <Shell settings={settings} services={services}><main className="not-found container"><span className="brand-shield"><ShieldCheck size={25}/></span><p className="eyebrow">404</p><h1>Page not found</h1><p>This page isn’t available.</p><Link className="button button-red" to="/">Return home</Link></main></Shell>;}

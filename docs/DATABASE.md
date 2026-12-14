@@ -10,6 +10,7 @@ Phase 1 stores data in MongoDB through Mongoose. Every collection uses Mongoose 
 | `homecontents` | Singleton keyed by `home`; homepage publishing fields and SEO. |
 | `pages` | Nine fixed unique slugs, publishing fields, and top-level SEO. |
 | `services` | Unique slug, order, publishing data; seed contains seven services. Service content has `cardStyle` (`icon` or `photo`), nullable `iconMediaId`, and the existing `coverImage` media reference. |
+| `landingpages` | Unique slug, order and service-style publishing data. Versioned content includes title, intro, sections, areas covered, service/FAQ IDs, CTA and SEO. Section image references are MediaAsset IDs. |
 | `events` | Unique slug, order and publishing data. Category and service references are inside draft/published event content. |
 | `eventcategories` | Unique slug, name, order. |
 | `trainingmodules` | Unique slug, order, publishing data. |
@@ -31,4 +32,8 @@ Homepage content keeps `serviceCardBackgrounds` (a map of homepage-visible servi
 
 ## Seed behavior
 
-`npm run seed` inserts the first-admin account from environment variables and the fixed starter content using `$setOnInsert`. It will not replace an existing record or overwrite changes. It inserts nine fixed pages, homepage content, seven Published services, five event categories, four Draft FAQs and site settings. It intentionally adds no events, staff profiles or training modules. The initial WhatsApp number is the first supplied phone number and requires client confirmation.
+`npm run seed` inserts the first-admin account from environment variables and the fixed starter content using `$setOnInsert`. It will not replace an existing record or overwrite changes. It inserts nine fixed pages, homepage content, seven Published services, three Draft keyword services, three Draft landing pages, five event categories, four Draft FAQs and site settings. The landing drafts contain distinct local copy and explicit `[required: ...]` owner-confirmation markers; they are not public until reviewed and published. It intentionally adds no events, staff profiles or training modules. The initial WhatsApp number is the first supplied phone number and requires client confirmation.
+
+`npm run migrate:keyword-content` idempotently adds the three Draft services and landing pages when absent and adds the optional About editor fields to existing fixed-page versions. It updates quote-page copy only when the stored value still matches the original starter copy. It never replaces existing landing drafts, admin-entered About fields, or edited quote copy. The prelaunch check scans LandingPage drafts and published content for required markers, and publish validation rejects a landing page while a marker remains.
+
+Landing-page `serviceIds` and `faqIds` are stored in the versioned content object. Public responses resolve only references that are currently Published; the public list and footer omit Draft and Archived landing pages. A landing page with `firstPublishedAt` cannot be deleted and its slug remains locked; it can be archived.

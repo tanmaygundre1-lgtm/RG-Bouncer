@@ -1,6 +1,6 @@
-import { HomeContent,Page,Service,Event,TrainingModule,StaffProfile,Faq,SiteSettings } from '../models/index.js';
+import { HomeContent,Page,Service,LandingPage,Event,TrainingModule,StaffProfile,Faq,SiteSettings } from '../models/index.js';
 
-const models=[['homeContent',HomeContent],['pages',Page],['services',Service],['events',Event],['trainingModules',TrainingModule],['staffProfiles',StaffProfile],['faqs',Faq],['siteSettings',SiteSettings]];
+const models=[['homeContent',HomeContent],['pages',Page],['services',Service],['landingPages',LandingPage],['events',Event],['trainingModules',TrainingModule],['staffProfiles',StaffProfile],['faqs',Faq],['siteSettings',SiteSettings]];
 const mediaField=key=>/mediaid$/i.test(key)||/image/i.test(key)||/photo/i.test(key);
 function mediaId(value){if(value&&typeof value==='object'&&value._bsontype==='ObjectId')return String(value);if(typeof value==='string'&&/^[a-f\d]{24}$/i.test(value))return value;return null;}
 function findReferences(value,target,path,refs){

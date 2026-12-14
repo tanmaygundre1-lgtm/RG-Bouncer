@@ -1,4 +1,4 @@
-import { AdminUser, Event, EventCategory, Faq, HomeContent, MediaAsset, Page, Service, SiteSettings, StaffProfile, TrainingModule } from '../models/index.js';
+import { AdminUser, Event, EventCategory, Faq, HomeContent, LandingPage, MediaAsset, Page, Service, SiteSettings, StaffProfile, TrainingModule } from '../models/index.js';
 
 const fixedRoutes = new Map([
   ['/','home'],['/about','about'],['/services','services'],['/events','events'],
@@ -115,15 +115,17 @@ async function routeData(pathname,settings) {
     }else if(Array.isArray(content?.faqs))faqs=content.faqs;
   } else {
     const serviceMatch=pathname.match(/^\/services\/([^/]+)$/),eventMatch=pathname.match(/^\/events\/([^/]+)$/);
+    const landingMatch=pathname.match(/^\/([^/]+)$/);
     if(serviceMatch){known=true;const slug=decodeSlug(serviceMatch[1]);if(slug)entity=await Service.findOne({slug,status:'Published'}).lean();content=entity?.published;itemSeo=content?.seo||{};pageSeo=(await Page.findOne({slug:'services',status:'Published'}).select('seo').lean())?.seo||{};}
     if(eventMatch){known=true;const slug=decodeSlug(eventMatch[1]);if(slug)entity=await Event.findOne({slug,status:'Published'}).lean();content=entity?.published;itemSeo=content?.seo||{};pageSeo=(await Page.findOne({slug:'events',status:'Published'}).select('seo').lean())?.seo||{};}
-    if(Array.isArray(content?.faqs))faqs=content.faqs;
+    if(landingMatch){known=true;const slug=decodeSlug(landingMatch[1]);if(slug)entity=await LandingPage.findOne({slug,status:'Published',published:{$ne:null}}).lean();content=entity?.published;itemSeo=content?.seo||{};const ids=content?.faqIds||[];if(ids.length)faqs=(await Faq.find({_id:{$in:ids},status:'Published'}).select('published').lean()).map(item=>item.published);}
+    else if(Array.isArray(content?.faqs))faqs=content.faqs;
   }
   const isAdminApp=pathname==='/admin'||pathname.startsWith('/admin/'),missing=(!known&&!isAdminApp)||(known&&!entity&&!isAdminApp);
   const defaults=settings?.defaultSeo||{},selected=mergedSeo(defaults,pageSeo,itemSeo),businessName=settings?.businessName||'R.G. Bouncer & Bodyguard';
   const home=pathname==='/',pageTitle=home?content?.hero?.headline:content?.title||content?.heading;
   const title=limitText(selected.title||(home?`${businessName} | Security Agency in ${settings?.serviceAreas?.find(area=>typeof area==='string'&&area.trim())||'Pune'}`:`${pageTitle||pathname.split('/').filter(Boolean).pop()?.replace(/-/g,' ')||businessName} | ${businessName}`),60)||businessName;
-  const description=limitText(selected.description||(home?content?.hero?.paragraph:content?.shortDescription||content?.paragraph||content?.description)||`Information about ${businessName}.`,160)||`Information about ${businessName}.`;
+  const description=limitText(selected.description||(home?content?.hero?.paragraph:content?.shortDescription||content?.paragraph||content?.description||content?.intro)||`Information about ${businessName}.`,160)||`Information about ${businessName}.`;
   let canonical=absoluteUrl(settings?.publicSiteUrl||'https://example.invalid',pathname);
   if(selected.canonicalUrl){try{canonical=new URL(selected.canonicalUrl,absoluteUrl(settings?.publicSiteUrl||'https://example.invalid','/')).toString();}catch{/* Keep the generated canonical URL. */}}
   const imageCandidates=[itemSeo.shareImage,pageSeo.shareImage,defaults.shareImage,settings?.logoMediaId].filter(nonempty);
@@ -163,7 +165,7 @@ function snapshotServiceList(services,title='Published services') {
   return `<section><h2>${escapeHtml(title)}</h2><ul>${services.map(service=>`<li><h3><a href="/services/${encodeURIComponent(service.slug)}">${escapeHtml(service.published.title||service.slug)}</a></h3>${snapshotParagraph(service.published.shortDescription||service.published.description)}</li>`).join('')}</ul></section>`;
 }
 async function crawlerSnapshot(pathname) {
-  let heading='',paragraph='',sections='';
+  let heading='',paragraph='',sections='',breadcrumb='';
   if(pathname==='/'){
     const [home,services,faqs]=await Promise.all([
       HomeContent.findOne({key:'home',status:'Published'}).select('published').lean(),
@@ -191,6 +193,25 @@ async function crawlerSnapshot(pathname) {
     paragraph=page?.published?.paragraph;
     if(events.length)sections=`<section><h2>Published events</h2><ul>${events.map(event=>`<li><h3><a href="/events/${encodeURIComponent(event.slug)}">${escapeHtml(event.published?.title||event.slug)}</a></h3>${snapshotParagraph([categoryById.get(String(event.published?.categoryId)),event.published?.city].filter(Boolean).join(' · '))}</li>`).join('')}</ul></section>`;
     else sections='<p class="empty-copy">No events are published yet.</p>';
+  }else if(/^\/[^/]+$/.test(pathname)&&!fixedRoutes.has(pathname)){
+    const slug=decodeSlug(pathname.slice(1));
+    const page=slug?await LandingPage.findOne({slug,status:'Published',published:{$ne:null}}).select('slug published').lean():null;
+    if(!page)return '';
+    const content=page.published||{};
+    heading=content.title||'';
+    breadcrumb=`<nav aria-label="Breadcrumb"><a href="/">Home</a> &gt; <span aria-current="page">${escapeHtml(heading)}</span></nav>`;
+    const intro=String(content.intro||'').split(/\n\s*\n/).map(value=>value.trim()).filter(Boolean);
+    paragraph=intro.shift()||'';
+    sections=intro.map(snapshotParagraph).join('');
+    for(const section of content.sections||[])sections+=`<section><h2>${escapeHtml(section.heading||'')}</h2>${snapshotParagraph(section.body)}</section>`;
+    if(content.areasCovered?.length)sections+=`<section><h2>Areas covered</h2><ul>${content.areasCovered.map(area=>`<li>${escapeHtml(area)}</li>`).join('')}</ul></section>`;
+    const [services,faqs]=await Promise.all([
+      content.serviceIds?.length?Service.find({_id:{$in:content.serviceIds},status:'Published'}).sort({order:1,createdAt:1}).select('slug published.title published.shortDescription published.description').lean():[],
+      content.faqIds?.length?Faq.find({_id:{$in:content.faqIds},status:'Published'}).select('published.question published.answer').lean():[]
+    ]);
+    if(services.length)sections+=snapshotServiceList(services,'Related services');
+    sections+=snapshotFaqs(faqs.map(item=>item.published));
+    if(content.callToAction)sections+=`<p><a href="/get-a-quote">${escapeHtml(content.callToAction)}</a></p>`;
   }else{
     const serviceMatch=pathname.match(/^\/services\/([^/]+)$/),eventMatch=pathname.match(/^\/events\/([^/]+)$/);
     if(serviceMatch){
@@ -221,6 +242,8 @@ async function crawlerSnapshot(pathname) {
         for(const [key,title] of [['values','Values'],['credentials','Credentials']]){
           if(Array.isArray(content[key])&&content[key].length)sections+=`<section><h2>${title}</h2><ul>${content[key].map(value=>`<li>${escapeHtml(value)}</li>`).join('')}</ul></section>`;
         }
+        if(Array.isArray(content.whyChoose)&&content.whyChoose.length)sections+=`<section><h2>Why choose R.G. Bouncer &amp; Bodyguard</h2><ul>${content.whyChoose.slice(0,6).map(point=>`<li><h3>${escapeHtml(point.title||'')}</h3>${snapshotParagraph(point.description)}</li>`).join('')}</ul></section>`;
+        if(cleanText(content.psaraLicenceNumber))sections+=`<p>PSARA licence number: ${escapeHtml(content.psaraLicenceNumber)}</p>`;
         if(content.button?.label){
           const href=typeof content.button.url==='string'&&content.button.url.startsWith('/')?content.button.url:'/get-a-quote';
           sections+=`<p><a href="${escapeHtml(href)}">${escapeHtml(content.button.label)}</a></p>`;
@@ -241,7 +264,7 @@ async function crawlerSnapshot(pathname) {
     }
   }
   if(!heading&&!paragraph&&!sections)return '';
-  return `<main><h1>${escapeHtml(heading)}</h1>${snapshotParagraph(paragraph)}${sections}</main>`;
+  return `<main>${breadcrumb}<h1>${escapeHtml(heading)}</h1>${snapshotParagraph(paragraph)}${sections}</main>`;
 }
 function insertCrawlerSnapshot(html,snapshot) {
   if(!snapshot)return html;
@@ -251,11 +274,12 @@ function insertCrawlerSnapshot(html,snapshot) {
   return html.replace('</body>',`${wrapped}</body>`);
 }
 export async function sitemapXml(siteUrl) {
-  const [settings,pages,services,events]=await Promise.all([
+  const [settings,pages,services,events,landingPages]=await Promise.all([
     SiteSettings.findOne({key:'main'}).select('defaultSeo').lean(),
     Page.find({status:'Published',published:{$ne:null}}).select('slug seo updatedAt firstPublishedAt createdAt').lean(),
     Service.find({status:'Published',published:{$ne:null}}).select('slug published.seo updatedAt firstPublishedAt createdAt').lean(),
-    Event.find({status:'Published',published:{$ne:null}}).select('slug published.seo updatedAt firstPublishedAt createdAt').lean()
+    Event.find({status:'Published',published:{$ne:null}}).select('slug published.seo updatedAt firstPublishedAt createdAt').lean(),
+    LandingPage.find({status:'Published',published:{$ne:null}}).select('slug published.seo updatedAt firstPublishedAt createdAt').lean()
   ]);
   const defaults=settings?.defaultSeo||{},urls=new Map();
   const addUrl=(path,item)=>urls.set(absoluteUrl(siteUrl,path),(item.updatedAt||item.firstPublishedAt||item.createdAt||new Date(0)).toISOString().slice(0,10));
@@ -263,6 +287,14 @@ export async function sitemapXml(siteUrl) {
   const sectionSeo=Object.fromEntries(pages.map(page=>[page.slug,page.seo||{}]));
   for(const item of services)if(!mergedSeo(defaults,sectionSeo.services,item.published?.seo||{}).noIndex)addUrl(`/services/${item.slug}`,item);
   for(const item of events)if(!mergedSeo(defaults,sectionSeo.events,item.published?.seo||{}).noIndex)addUrl(`/events/${item.slug}`,item);
+  for(const item of landingPages){
+    const seo=mergedSeo(defaults,{},item.published?.seo||{});
+    if(seo.noIndex)continue;
+    const generated=absoluteUrl(siteUrl,`/${item.slug}`);
+    let canonical=generated;
+    if(seo.canonicalUrl){try{canonical=new URL(seo.canonicalUrl,absoluteUrl(siteUrl,'/')).toString();}catch{canonical=generated;}}
+    if(new URL(canonical).origin===new URL(siteUrl).origin)urls.set(canonical,(item.updatedAt||item.firstPublishedAt||item.createdAt||new Date(0)).toISOString().slice(0,10));
+  }
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...urls].sort(([left],[right])=>left<right?-1:left>right?1:0).map(([url,lastmod])=>`<url><loc>${xmlEscape(url)}</loc><lastmod>${lastmod}</lastmod></url>`).join('')}</urlset>`;
 }
 
@@ -272,7 +304,7 @@ export async function servePublicDocument(req,res,{siteUrl,html}) {
   const metadata=await routeData(pathname,{...(settings||{}),publicSiteUrl:siteUrl});
   const previewAdmin=req.query.preview==='true'&&req.session?.adminId?await AdminUser.exists({_id:req.session.adminId,active:true}):false;
   let hasAdminDraft=false;
-  if(previewAdmin&&metadata.status===404){const serviceMatch=pathname.match(/^\/services\/([^/]+)$/),eventMatch=pathname.match(/^\/events\/([^/]+)$/);const slug=decodeSlug(serviceMatch?.[1]||eventMatch?.[1]||'');if(slug)hasAdminDraft=Boolean(await (serviceMatch?Service:Event).exists({slug,status:{$in:['Draft','Published']},draft:{$ne:null}}));}
+  if(previewAdmin&&metadata.status===404){const serviceMatch=pathname.match(/^\/services\/([^/]+)$/),eventMatch=pathname.match(/^\/events\/([^/]+)$/),landingMatch=pathname.match(/^\/([^/]+)$/);const slug=decodeSlug(serviceMatch?.[1]||eventMatch?.[1]||landingMatch?.[1]||'');const model=serviceMatch?Service:eventMatch?Event:landingMatch?LandingPage:null;if(slug&&model)hasAdminDraft=Boolean(await model.exists({slug,status:{$in:['Draft','Published']},draft:{$ne:null}}));}
   const status=hasAdminDraft?200:metadata.status;
   const snapshot=status===200&&!pathname.startsWith('/admin')?await crawlerSnapshot(pathname):'';
   return res.status(status).type('html').send(injectSeo(insertCrawlerSnapshot(html,snapshot),{...metadata,status}));

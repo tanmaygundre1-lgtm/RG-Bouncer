@@ -15,6 +15,7 @@
     "migrate:service-cards": "npm run migrate:service-cards -w server",
     "migrate:home-photo-style": "npm run migrate:home-photo-style -w server",
     "migrate:home-service-card-backgrounds": "npm run migrate:home-service-card-backgrounds -w server",
+    "migrate:keyword-content": "npm run migrate:keyword-content -w server",
     "seo:apply": "npm run seo:apply -w server --",
     "seo:check": "node scripts/seo-check.mjs",
     "admin:reset": "npm run admin:reset -w server",

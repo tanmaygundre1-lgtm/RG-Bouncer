@@ -19,6 +19,7 @@ export const AdminUser = define('AdminUser', { name: { type:String, required:tru
 export const HomeContent = define('HomeContent', { ...draftContent({}), key: { type:String, default:'home', unique:true, immutable:true } });
 export const Page = define('Page', { ...draftContent({}), slug: slugUnique, order:{type:Number,default:0,index:true}, seo: { type:seoSchema, default:()=>({}) } });
 export const Service = define('Service', { ...draftContent({}), slug:slugUnique, order:{type:Number,default:0,index:true} }, { indexes:[[{status:1,order:1,createdAt:1}]] });
+export const LandingPage = define('LandingPage', { ...draftContent({}), slug:slugUnique, order:{type:Number,default:0,index:true} }, { indexes:[[{status:1,order:1,createdAt:1}]] });
 export const Event = define('Event', { ...draftContent({}), draft:{type:eventContentSchema,default:null}, published:{type:eventContentSchema,default:null}, slug:slugUnique, order:{type:Number,default:0,index:true} }, { indexes:[[{status:1,'published.date':-1}], [{status:1,order:1,createdAt:1}], [{status:1,'published.categoryId':1}]] });
 export const EventCategory = define('EventCategory', { name:{type:String,required:true,trim:true}, slug:slugUnique, order:{type:Number,default:0,index:true} });
 export const TrainingModule = define('TrainingModule', { ...draftContent({}), slug:slugUnique, order:{type:Number,default:0,index:true} });
@@ -42,4 +43,4 @@ export async function nextLeadNumber() {
   }
   throw new Error('Unable to allocate a lead number');
 }
-export const modelNames = ['AdminUser','HomeContent','Page','Service','Event','EventCategory','TrainingModule','StaffProfile','MediaAsset','Faq','Lead','SiteSettings','AuditLog','Counter'];
+export const modelNames = ['AdminUser','HomeContent','Page','Service','LandingPage','Event','EventCategory','TrainingModule','StaffProfile','MediaAsset','Faq','Lead','SiteSettings','AuditLog','Counter'];

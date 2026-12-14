@@ -1,7 +1,7 @@
 const placeholderPatterns=[/\[(?:[^\]]*(?:required|placeholder|todo)[^\]]*)\]/i,/\blorem ipsum\b/i,/\bplaceholder\b/i,/\btodo\s*:/i,/\breplace this\b/i];
 const defaultSecretPatterns=[/^replace-with/i,/^change-this/i,/^changeme$/i,/^example$/i,/^test-secret/i];
 
-function containsPlaceholder(value){
+export function containsPlaceholder(value){
   if(typeof value==='string')return placeholderPatterns.some(pattern=>pattern.test(value));
   if(Array.isArray(value))return value.some(containsPlaceholder);
   if(value&&typeof value==='object')return Object.values(value).some(containsPlaceholder);

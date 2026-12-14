@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
-import { MediaAsset,HomeContent,Page,Service,Event,EventCategory,TrainingModule,StaffProfile,Faq,SiteSettings } from '../models/index.js';
+import { MediaAsset,HomeContent,Page,Service,LandingPage,Event,EventCategory,TrainingModule,StaffProfile,Faq,SiteSettings } from '../models/index.js';
 
-const MEDIA_KEYS=new Set(['mediaId','coverImage','coverMediaId','iconMediaId','modelMediaId','backgroundMediaId','photo','image','shareImage','logoMediaId','faviconMediaId']);
+const MEDIA_KEYS=new Set(['mediaId','coverImage','coverMediaId','iconMediaId','modelMediaId','backgroundMediaId','photo','image','imageMediaId','shareImage','logoMediaId','faviconMediaId']);
 const toPlain=value=>value?.toObject?value.toObject():value;
 function collect(value,ids,key=''){if(Array.isArray(value)){for(const item of value)collect(item,ids);return;}if(!value||typeof value!=='object'||value._bsontype==='ObjectId')return;if(key==='serviceCardBackgrounds'){for(const mediaId of Object.values(value))if(mediaId&&mongoose.isValidObjectId(mediaId))ids.add(String(mediaId));return;}for(const [field,child]of Object.entries(value)){if(MEDIA_KEYS.has(field)&&child&&mongoose.isValidObjectId(child))ids.add(String(child));else if(child&&typeof child==='object')collect(child,ids,field);}}
 function replace(value,media,key=''){
@@ -46,6 +46,23 @@ export async function homepageData(){
 }
 export async function publicPage(slug){const page=await Page.findOne({slug,status:'Published'}).maxTimeMS(5000).lean();if(!page)return null;return resolveMediaReferences({slug:page.slug,content:page.published,seo:page.seo});}
 export async function publicServices(slug){const query={status:'Published',...(slug?{slug}:{})};const docs=await Service.find(query).sort({order:1,createdAt:1}).maxTimeMS(5000).lean();if(slug&&!docs.length)return null;const result=await resolveMediaReferences(docs.map(item=>version(item)));return slug?result[0]:result;}
+export async function publicLandingPages(slug){
+  if(slug){
+    const page=await LandingPage.findOne({slug,status:'Published',published:{$ne:null}}).maxTimeMS(5000).lean();
+    if(!page)return null;
+    const [serviceDocs,faqDocs]=await Promise.all([
+      page.published?.serviceIds?.length?Service.find({_id:{$in:page.published.serviceIds},status:'Published'}).sort({order:1,createdAt:1}).lean():[],
+      page.published?.faqIds?.length?Faq.find({_id:{$in:page.published.faqIds},status:'Published'}).lean():[]
+    ]);
+    const serviceOrder=new Map((page.published?.serviceIds||[]).map((id,index)=>[String(id),index]));
+    const faqOrder=new Map((page.published?.faqIds||[]).map((id,index)=>[String(id),index]));
+    const services=serviceDocs.sort((a,b)=>serviceOrder.get(String(a._id))-serviceOrder.get(String(b._id))).map(item=>version(item));
+    const faqs=faqDocs.sort((a,b)=>faqOrder.get(String(a._id))-faqOrder.get(String(b._id))).map(item=>({id:String(item._id),content:item.published}));
+    return resolveMediaReferences({...version(page),content:{...page.published,serviceIds:services,faqIds:faqs}});
+  }
+  const pages=await LandingPage.find({status:'Published',published:{$ne:null}}).sort({order:1,createdAt:1}).select('slug order published.title').maxTimeMS(5000).lean();
+  return pages.map(page=>({id:String(page._id),slug:page.slug,order:page.order,content:{title:page.published?.title||''}}));
+}
 export async function publicEvents(slug,{page=1,limit=12}={}){
   const query={status:'Published',...(slug?{slug}:{})};
   const docsQuery=Event.find(query).sort({'published.date':-1,createdAt:-1}).maxTimeMS(5000);
