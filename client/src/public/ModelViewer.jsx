@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Shield } from 'lucide-react';
-import '@google/model-viewer';
 
-function fallbackVisual(media, label) {
-  if (media?.url) return <img className="model-fallback-image" src={media.url} alt={media.altText || label} loading="lazy" />;
+function fallbackVisual(media, label, priority) {
+  if (media?.url) return <img className="model-fallback-image" src={media.url} alt={media.altText || `${label} in Pune`} width="1200" height="800" loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} />;
   return <div className="model-fallback-placeholder" role="img" aria-label={`${label}; no model or fallback image is available`}><Shield size={54} strokeWidth={1.2} /><span>3D visual unavailable</span></div>;
 }
 
@@ -18,14 +17,27 @@ export function ModelViewer({ media, fallback, settings = {}, label = 'Interacti
 
   useEffect(() => {
     setFailed(false);
-    const viewer = viewerRef.current;
-    if (!viewer) return undefined;
+    if (!media?.url) return undefined;
+    let active = true;
+    let viewer;
     const handleError = () => setFailed(true);
-    viewer.addEventListener('error', handleError);
-    return () => viewer.removeEventListener('error', handleError);
+    import('@google/model-viewer').then(() => {
+      if (!active) return;
+      viewer = viewerRef.current;
+      viewer?.addEventListener('error', handleError);
+    }).catch(error => {
+      if (active) {
+        console.error('Unable to load the 3D model viewer.', error);
+        setFailed(true);
+      }
+    });
+    return () => {
+      active = false;
+      viewer?.removeEventListener('error', handleError);
+    };
   }, [media?.url]);
 
-  if (!media?.url || failed) return <div className={`model-viewer-fallback ${className}`}>{fallbackVisual(fallback, label)}</div>;
+  if (!media?.url || failed) return <div className={`model-viewer-fallback ${className}`}>{fallbackVisual(fallback, label, loading === 'eager')}</div>;
   return <model-viewer
     ref={viewerRef}
     className={`model-viewer ${className}`}

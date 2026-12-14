@@ -47,9 +47,9 @@ describe('service card options',()=>{
  it('serves a published service at its direct URL and returns a not-found page for an unknown slug',async()=>{
   await Service.create({slug:'direct-service',status:'Published',published:{title:'Direct service',shortDescription:'Short',description:'Details'}});
   const app=createApp({env:{...env,NODE_ENV:'production'},store:new session.MemoryStore(),documentHtml:'<!doctype html><html><head><title></title></head><body><div id="root"></div></body></html>'});
-  const direct=await request(app).get('/services/direct-service').expect(200);expect(direct.text).toContain('<div id="root"></div>');expect(direct.text).toContain('Direct service');
+  const direct=await request(app).get('/services/direct-service').set('host','localhost:5173').expect(200);expect(direct.text).toContain('<div id="seo-snapshot">');expect(direct.text).toContain('Direct service');
   await request(app).get('/api/v1/public/services/direct-service').expect(200).expect(response=>expect(response.body.slug).toBe('direct-service'));
-  await request(app).get('/services/not-published').expect(404);
+  await request(app).get('/services/not-published').set('host','localhost:5173').expect(404);
  });
  it('keeps new homepage hero and media edits in the draft until publish',async()=>{
   const account=await actor();const published=structuredClone(homeContent.published);

@@ -1,3 +1,5 @@
-export function NotchCard({ as: Tag = 'div', corners = 'top-left', className = '', children, ...props }) {
-  return <Tag className={`notch-card notch-${corners} ${className}`} {...props}>{children}</Tag>;
+import { createElement } from 'react';
+
+export function NotchCard({ as: Component = 'div', corners = 'top-left', className = '', children, ...props }) {
+  return createElement(Component, { className: `notch-card notch-${corners} ${className}`, ...props }, children);
 }

@@ -14,3 +14,5 @@ rg-redesign-kit
 *.log
 npm-debug.log*
 R.G. Bouncer security review and AWS hardening.md
+*.pem
+SEO-PROMPTS.md

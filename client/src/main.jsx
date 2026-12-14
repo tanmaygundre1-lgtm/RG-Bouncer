@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import './style.css';
 import PublicApp from './public/PublicApp.jsx';
 
+const AdminApp = lazy(() => import('./admin/AdminApp.jsx'));
 const router = createBrowserRouter([
-  { path: '/admin/*', lazy: async () => ({ Component: (await import('./admin/AdminApp.jsx')).default }) },
+  { path: '/admin/*', element: <Suspense fallback={<div className="public-state">Loading…</div>}><AdminApp /></Suspense> },
   { path: '*', element: <PublicApp /> },
 ]);
 
-createRoot(document.getElementById('root')).render(<React.StrictMode><RouterProvider router={router} /></React.StrictMode>);
+const appRoot = document.getElementById('react-root') || document.getElementById('root');
+createRoot(appRoot).render(<React.StrictMode><RouterProvider router={router} /></React.StrictMode>);

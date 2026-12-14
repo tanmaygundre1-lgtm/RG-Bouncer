@@ -65,7 +65,9 @@ Connect production process errors and platform health/restart events to the chos
 
 ## Search Console and launch verification
 
-After DNS and HTTPS are live, verify the property in Google Search Console, submit `https://<production-host>/sitemap.xml`, and inspect the homepage plus representative service, event and fixed-page URLs. Confirm canonical URLs, titles/descriptions, Open Graph tags, LocalBusiness/Service structured data, robots directives and 404 responses. Check `https://<production-host>/robots.txt` disallows `/admin` and `/api`.
+After DNS and HTTPS are live, verify the property in Google Search Console, submit `https://<production-host>/sitemap.xml`, and inspect the homepage plus representative service, event and fixed-page URLs. Confirm canonical URLs, titles/descriptions, Open Graph tags, LocalBusiness/Service structured data, robots directives and 404 responses.
+
+The robots policy must allow `/api/v1/public/` so search crawlers can load published page content, and disallow `/api/v1/admin` and `/admin`. Public page requests use the canonical host and lowercase paths without a trailing slash. Run `npm run seo:apply -- --dry-run` to preview SEO defaults before applying them, and `SEO_CHECK_BASE_URL=https://<production-host> node scripts/seo-check.mjs` to compare JavaScript-enabled and JavaScript-disabled page output.
 
 Run `npm run prelaunch` against the production database and environment. It exits non-zero for placeholder copy, missing enquiry alert email, sample secrets, missing SMTP sender/host, a non-HTTPS public URL or non-production mode. The prelaunch command does not verify external DNS, TLS, backup jobs, actual SMTP delivery, Search Console ownership, or real-world client confirmations; perform those checks above and in PRD section 16 before announcing launch.
 

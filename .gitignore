@@ -6,3 +6,5 @@ server/dist/
 .coverage/
 coverage/
 *.log
+deployment-rtg-d-tanmay.pem
+SEO-PROMPTS.md

@@ -7,8 +7,8 @@ export function ServiceIcon({ iconKey, slug, size = 48, className = '' }) { cons
 export function cardParagraph(content = {}) { const text = String(content.cardParagraph || content.description || '').trim(); if (content.cardParagraph || text.length <= 220) return text; const cut = text.slice(0, 220), boundary = cut.lastIndexOf(' '); return `${cut.slice(0, boundary > 0 ? boundary : 220).trimEnd()}…`; }
 export function ServiceArt({ content = {}, slug, className = '' }) {
   const cover = content.coverMediaId || content.coverImage;
-  if (content.cardStyle === 'photo' && cover?.url) return <img className={`service-card-art ${className}`} src={cover.url} alt="" loading="lazy" />;
-  if (content.iconMediaId?.url) return <img className={`service-card-art service-icon-art ${className}`} src={content.iconMediaId.url} alt="" loading="lazy" />;
+  if (content.cardStyle === 'photo' && cover?.url) return <img className={`service-card-art ${className}`} src={cover.url} alt={cover.altText?.trim() || `${content.title || slug} in Pune`} width="640" height="480" loading="lazy" />;
+  if (content.iconMediaId?.url) return <img className={`service-card-art service-icon-art ${className}`} src={content.iconMediaId.url} alt={content.iconMediaId.altText?.trim() || `${content.title || slug} in Pune`} width="512" height="512" loading="lazy" />;
   return <span className={`service-card-art service-icon-fallback ${className}`} aria-hidden="true"><ServiceIcon iconKey={content.iconKey} slug={slug} /></span>;
 }
 export function serviceCardBackground(backgrounds = {}, item = {}) {

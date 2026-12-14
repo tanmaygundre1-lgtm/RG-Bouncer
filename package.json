@@ -1,7 +1,10 @@
 {
   "name": "rg-bouncer-platform",
   "private": true,
-  "workspaces": ["client", "server"],
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
     "dev": "concurrently -k -n server,client -c red,blue \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client && npm run build -w server",
@@ -12,9 +15,25 @@
     "migrate:service-cards": "npm run migrate:service-cards -w server",
     "migrate:home-photo-style": "npm run migrate:home-photo-style -w server",
     "migrate:home-service-card-backgrounds": "npm run migrate:home-service-card-backgrounds -w server",
+    "seo:apply": "npm run seo:apply -w server --",
+    "seo:check": "node scripts/seo-check.mjs",
     "admin:reset": "npm run admin:reset -w server",
     "admin:disable-2fa": "npm run admin:disable-2fa -w server --"
   },
-  "devDependencies": {"concurrently":"^9.1.2","ajv":"^6.15.0","chai":"^5.3.3","vite":"^6.4.6","mongodb":"^6.22.0","caniuse-lite":"^1.0.30001832","@noble/hashes":"^1.8.0"},
-  "overrides": {"mongodb":"$mongodb","mongoose":{"mongodb":"6.22.0"}}
+  "devDependencies": {
+    "@noble/hashes": "^1.8.0",
+    "ajv": "^6.15.0",
+    "caniuse-lite": "^1.0.30001832",
+    "chai": "^5.3.3",
+    "concurrently": "^9.1.2",
+    "mongodb": "^6.22.0",
+    "playwright": "^1.66.0",
+    "vite": "^6.4.6"
+  },
+  "overrides": {
+    "mongodb": "$mongodb",
+    "mongoose": {
+      "mongodb": "6.22.0"
+    }
+  }
 }
